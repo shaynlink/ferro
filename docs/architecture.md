@@ -54,9 +54,9 @@ ferro-contracts
       |
 target hosts and adapters
 
-ferro-project ---- ferro-sdk
+ferro-project ---- ferro-sdk ---- ferro-services
       |
-ferro CLI and project manifests
+ferro CLI and project manifests ---- ferro-devtools
 ```
 
 - `ferro-domain` and `ferro-application` are early shared-core prototypes. They must remain free
@@ -71,6 +71,14 @@ ferro CLI and project manifests
   `ferro.toml` project contract. `ferro-macos-runtime` owns AppKit startup and the native
   development window; it drives the portable `ferro-sdk` reducer through `ferro-state`, then
   delegates views, commands and target effects to the generated macOS host.
+- `ferro-services` holds portable, blocking HTTP, retry, cancellation and cache primitives.
+  Applications run them on their own threads and return results through `ferro-sdk`'s
+  `AppEventProxy`; no async runtime is imposed on targets.
+- `ferro-devtools` provides diagnostics, profiling, network inspection, hardware telemetry and a
+  loopback-only DevTools server. The macOS runtime links it, but its server and HUD stay inactive
+  unless `FERRO_DEVTOOLS=1` or `FERRO_DEVTOOLS_PORT` is set (as `ferro dev` does).
+- `examples/project-notebook` is a complete application built through the public CLI and SDK. It
+  is excluded from the framework workspace so it exercises Ferro as an external project would.
 - `apps/ferro-*` are target-host experiments and reference runtimes, not Ferro's end-user
   application. They may depend on shared crates; they never depend on one another.
 - `tools/ferro-cli` is the seed of the developer experience. It will grow around an explicit

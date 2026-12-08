@@ -16,7 +16,8 @@ native platform integration, and does not currently promise one universal widget
 - It is not a single desktop workspace application for end users.
 - It is not an AppKit product with Windows and Linux ports.
 - It is not a webview shell.
-- It is not yet a released SDK or package manager.
+- It is not yet a published SDK or package manager: `v0.1.0` is a source-checkout developer
+  preview.
 
 The repository's current AppKit host and LiliaDB code are implementation experiments that validate
 pieces of the future framework. They are not the developer-facing product contract.
@@ -52,10 +53,17 @@ entitlements, validation and submission remain out of scope.
 ## Stable developer API
 
 The first public API is intentionally narrow. `ferro-sdk` owns the application structure, reducer,
-lifecycle vocabulary and `FerroError` categories. `ferro-contracts` owns portable Preferences and
+lifecycle vocabulary, `FerroError` categories, window descriptors and lifecycle, menu sections,
+standard edit actions and keyboard shortcuts. `ferro-contracts` owns portable Preferences and
 Recent Resources services. Native target crates implement those services and own all UI details.
 
-macOS exposes alerts, confirmations, open-file, open-folder and save panels through its runtime.
+Work that must not block the main thread runs on application-owned threads. `ferro-services`
+provides a blocking `HttpTransport` with a `reqwest` implementation, `RetryPolicy`,
+`CancellationToken` and `CachePolicy`; completed results are delivered back to the native runtime
+as typed events through `ferro_sdk::AppEventProxy`.
+
+macOS exposes multiple windows, application menus, a status bar item, alerts, confirmations,
+open-file, open-folder and save panels through its runtime.
 Their outcomes are returned to the application as typed values or events; cancellation is explicit.
 No shared widget API is provided.
 
@@ -65,9 +73,15 @@ feature do not link a storage backend. SQLite is not a Ferro feature or supporte
 ## Project contract
 
 Every Ferro project has a root `ferro.toml` document. Schema version 1 contains an application
-name, a stable reverse-DNS identifier, and an ordered list of desktop targets. Its optional
-`[macos] signing_identity` configures local bundle signing. Unknown fields and unknown targets are
-rejected so every Ferro tool interprets the project consistently.
+name, a stable reverse-DNS identifier, and an ordered list of desktop targets. Schema version 2,
+written by `ferro init` today, adds the release metadata `app.version` and `app.build_number`
+required for distribution. The optional `[macos]` table accepts `package` (the host crate to
+build), `signing_identity`, `icon` and `resources_dir`. Unknown fields and unknown targets are
+rejected so every Ferro tool interprets the project consistently. See
+[the macOS distribution guide](macos-distribution.md) for a complete schema-2 example.
+
+[`examples/project-notebook`](../examples/project-notebook) is the reference project: a portable
+core crate and a native AppKit host, run with `ferro run --project examples/project-notebook`.
 
 `ferro init` defaults to macOS and derives an identifier of the form
 `dev.ferro.<slug>`. Use `--id` before distribution to provide an application-owned identifier.

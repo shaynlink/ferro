@@ -2,6 +2,11 @@
 
 **A Rust-first framework and toolchain for building native applications across platforms.**
 
+[![CI](https://github.com/shaynlink/ferro/actions/workflows/ci.yml/badge.svg)](https://github.com/shaynlink/ferro/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-0.1.0%20developer%20preview-orange)
+![Rust](https://img.shields.io/badge/rust-1.100%2B-blue)
+![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green)
+
 Ferro is a developer platform: application teams use a CLI, shared Rust packages, and target
 adapters to build and ship their own products. In that sense it is comparable to Expo or React
 Native. Ferro is not itself the end-user desktop application described by its early prototype code.
@@ -31,41 +36,55 @@ Read [the framework guide](docs/framework.md) for the intended developer model a
 
 ## Repository status
 
-This repository is an early bootstrap, not a general-purpose SDK release. It currently contains:
+`v0.1.0` is a **source-checkout developer preview**, not a published SDK. macOS is the only
+executable target; the APIs below are usable today but may still change before `1.0`.
 
-- a Rust workspace and cross-OS quality-gate matrix;
-- a `ferro` developer CLI for macOS project generation, diagnostics, development and local bundles;
-- shared crates that prove the intended package boundaries;
-- macOS, Windows, and Linux host placeholders, with a small AppKit reference host on macOS;
-- an internal LiliaDB-backed storage experiment.
+| Area | State in `v0.1.0` |
+|---|---|
+| `ferro` CLI | `init`, `doctor`, `run`, `dev`, `build macos`, `package macos`, `target list`, `storage`, plus `debug`, `profile`, `network`, `test`, `ci` and `monitor` developer tools |
+| Project contract | Strict, versioned `ferro.toml` (schemas 1 and 2) parsed by `ferro-project` |
+| Public SDK | `ferro-sdk`: application reducer, lifecycle, typed `FerroError`, windows, menus and shortcuts, `AppEventProxy` for background work |
+| macOS runtime | AppKit lifecycle, multi-window management, menu/command routing, status bar item, native open/save panels and alerts, DevTools HUD and UI inspector |
+| Services | `ferro-services`: HTTP transport, retry, cancellation and cache primitives; opt-in LiliaDB Preferences and Recent Resources |
+| Distribution | Debug/Release `.app` bundles, keychain signing, Developer ID DMG/ZIP for Apple Silicon with notarization |
+| Developer tools | Hot reload, time-travel state, profiler and flamegraphs, network inspector with HAR export, hardware telemetry, UI automation and accessibility audits |
+| Windows / Linux | Declarable targets and CI quality gates; native runtimes not yet implemented |
+| Example | [`examples/project-notebook`](examples/project-notebook) — an end-to-end native macOS app built through the CLI |
 
-The AppKit screen and workspace catalogue are reference/prototyping code. They do not define
-Ferro's product model or public API.
+The repository's `apps/ferro-macos` AppKit host and workspace catalogue are reference/prototyping
+code. They do not define Ferro's product model or public API.
 
 ## Current workspace
 
 ```text
 apps/
-  ferro-macos/       macOS reference host
-  ferro-windows/     Windows target placeholder
-  ferro-linux/       Linux target placeholder
+  ferro-macos/         macOS reference host
+  ferro-windows/       Windows target placeholder
+  ferro-linux/         Linux target placeholder
 crates/
-  ferro-domain/      shared types and invariants prototype
-  ferro-application/ shared use-case prototype
-  ferro-contracts/   target-service boundaries
-  ferro-state/       shared state primitives and time-travel store
-  ferro-design/      semantic design intent, never a widget kit
-  ferro-devtools/    diagnostics, telemetry, profiling, network inspect, local server
-  ferro-storage/     internal persistence experiment
-  ferro-testkit/     reusable test doubles, UI tree, accessibility audit, automation harness
+  ferro-sdk/           public, platform-neutral application vocabulary
+  ferro-project/       `ferro.toml` parsing and validation
+  ferro-macos-runtime/ native AppKit runtime for generated macOS hosts
+  ferro-services/      portable HTTP, retry, cancellation and cache primitives
+  ferro-contracts/     target-service boundaries (Preferences, Recent Resources, ...)
+  ferro-state/         shared state primitives and time-travel store
+  ferro-design/        semantic design intent, never a widget kit
+  ferro-devtools/      diagnostics, telemetry, profiling, network inspection, local server
+  ferro-storage/       LiliaDB-backed persistence for the optional services
+  ferro-testkit/       test doubles, UI tree, accessibility audit, automation harness
+  ferro-domain/        shared types and invariants prototype
+  ferro-application/   shared use-case prototype
 tools/
-  ferro-cli/         developer-facing CLI (build, dev hot-reload, debug, profile, network, test, ci, monitor)
-  xtask/             repository CI, policy audit, and smoke automation
+  ferro-cli/           the `ferro` developer CLI
+  xtask/               repository CI, policy audit and smoke automation
+examples/
+  project-notebook/    end-to-end macOS example application
 docs/
-  framework.md       developer-platform model and roadmap
-  architecture.md    package and target boundaries
-  devtools.md        debugging, hot-reload, profiling, testing, CI, network, and telemetry guide
-  storage.md         status of the internal storage experiment
+  framework.md         developer-platform model and roadmap
+  architecture.md      package and target boundaries
+  devtools.md          debugging, hot reload, profiling, testing, CI, network and telemetry
+  macos-distribution.md Developer ID packaging and notarization
+  storage.md           optional LiliaDB-backed services
 ```
 
 ## Development
@@ -101,6 +120,9 @@ cargo run -p ferro -- test all --project /tmp/atlas
 cargo run -p ferro -- ci check --project /tmp/atlas
 cargo run -p xtask -- ci
 
+# Run the end-to-end example application.
+cargo run -p ferro -- run --project examples/project-notebook
+
 # Launch the repository's AppKit reference host (not a Ferro application template).
 cargo run -p ferro-macos
 ```
@@ -130,17 +152,22 @@ Developer ID-signed Apple Silicon DMG by default (or `--format zip`). Add `--not
 distribution guide](docs/macos-distribution.md). App Store sandboxing, entitlements and submission
 remain a future target.
 
-The public developer surface is deliberately small: `ferro-sdk` defines an application reducer and
-typed `FerroError`; target hosts own native UI and dialogues. Optional persistence exposes only
-preferences and recent resources, backed exclusively by LiliaDB. Enable it in a generated macOS
+The public developer surface is deliberately small: `ferro-sdk` defines an application reducer,
+lifecycle events, typed `FerroError`, window descriptors, menus and keyboard shortcuts; target hosts
+own native UI and dialogues. Background work (for example HTTP requests through `ferro-services`)
+runs on application-owned threads and returns to the native runtime through `AppEventProxy`.
+Optional persistence exposes only preferences and recent resources, backed exclusively by LiliaDB. Enable it in a generated macOS
 host with `cargo run -p <app>-macos --features persistence`; no SQLite backend is supported.
 
 ## Roadmap
 
-1. Graduate Windows and Linux to supported native development targets.
-2. Establish a mobile target abstraction and validate iOS and Android with focused native spikes.
-3. Add notarized, distributable signing and release workflows per target.
-4. Extend to additional device surfaces only after the core project and target model is stable.
+- [x] macOS development workflow: project generation, diagnostics, run, hot reload and bundles.
+- [x] Direct macOS distribution: Developer ID signing and notarization for Apple Silicon.
+- [x] Developer tools: debugging, profiling, network inspection, telemetry, UI testing and CI.
+- [ ] Mac App Store distribution: sandbox, reviewed entitlements and submission.
+- [ ] Graduate Windows and Linux to supported native development targets.
+- [ ] Establish a mobile target abstraction and validate iOS and Android with focused native spikes.
+- [ ] Extend to additional device surfaces only after the core project and target model is stable.
 
 ## License
 
