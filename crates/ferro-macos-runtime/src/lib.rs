@@ -39,7 +39,7 @@ use crate::windows::{WindowEventSink, WindowRegistry};
 
 pub use capabilities::{
     AlertKind, AppearanceMode, CommandId, Confirmation, FileDialogResult, MacosCapabilities,
-    MacosCommand, MacosEventSender, OpenPanelMode, validate_external_url,
+    MacosCommand, MacosEventSender, OpenPanelMode, PrivacyPane, validate_external_url,
 };
 
 /// Native surface supplied by a macOS application host.

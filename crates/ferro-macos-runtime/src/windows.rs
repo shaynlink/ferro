@@ -7,7 +7,7 @@ use std::rc::Rc;
 use ferro_sdk::{WindowDescriptor, WindowId, WindowLifecycle, WindowStyle};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send};
+use objc2::{define_class, msg_send, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSBackingStoreType, NSFloatingWindowLevel, NSNormalWindowLevel, NSWindow, NSWindowDelegate,
     NSWindowStyleMask, NSWindowTitleVisibility,

@@ -11,3 +11,75 @@ cargo run -p ferro -- run --project examples/project-notebook
 
 Choose a folder with `Cmd+O`; the example creates `.ferro-notebook/data.lilia` below it. The
 example is intentionally native: no shared widget tree is involved.
+
+The window follows Apple's Liquid Glass guidance and relies on native AppKit components for it:
+
+- a three-column `NSSplitViewController` whose sidebar floats on system glass, with the attached
+  folder shown in a bottom split-item accessory;
+- scroll views that run under the toolbar for the system scroll-edge effect;
+- a unified toolbar where related buttons share one glass capsule, a system share picker
+  (`NSSharingServicePickerToolbarItem`), and a prominent Save item shown only for unsaved edits;
+- glass-bezel buttons in empty states, a context menu and trailing swipe-to-delete on notes,
+  and SF Symbols on custom menu items.
+
+## Weather
+
+The Weather section follows one place per project. Search for a city in the toolbar (results
+come from the [Open-Meteo](https://open-meteo.com) geocoding API, no key required), pick it in
+the list, and the forecast page appears.
+
+**Page.** A large summary, then Liquid Glass cards (`NSGlassEffectView`): 12 hours with an
+animated Core Animation temperature chart and precipitation bars, 10 days with ranges coloured
+by temperature, a MapKit map with the live [RainViewer](https://www.rainviewer.com) precipitation
+radar, and nine metric tiles with native gauges (UV index, sun path, wind compass, precipitation,
+feels like, humidity, visibility, barometer, European air quality).
+
+**Animated sky.** Behind the page, a Metal shader (`sky.metal`, compiled at launch) paints the
+sky for the current conditions: a gradient that follows the sun between sunrise and sunset,
+raymarched volumetric clouds, depth-layered rain and snow with parallax, stars, lightning and
+fog.
+
+- Colour: the `CAMetalLayer` renders half-float pixels in extended linear Display P3, with
+  extended dynamic range so the sun can exceed SDR white on EDR displays; charts and gauges use
+  Display P3 colours.
+- GPU: the low-power system device renders at half resolution at 30 fps (20 in Low Power
+  Mode), pauses whenever the page is hidden or the window occluded, and freezes on one frame
+  when Reduce Motion is on.
+
+**Data.** Requests run on a worker thread through `ferro-services` (`ReqwestTransport`,
+`execute_with_retry`, cancellation of superseded requests) and return through
+`AppEventProxy`. Air quality and radar are optional: their failure never hides the forecast.
+The location and last forecast are stored in `.ferro-notebook/weather.lilia`;
+`CachePolicy::weather_default` decides on launch whether a cached forecast is shown as is
+(under 10 minutes old), shown while it refreshes (under a day), or dropped. Quantities, hours
+and weekdays are formatted by Foundation, following the user's locale and units.
+
+## Visualizer
+
+The Visualizer section shows the Mac's sound output live: whatever plays (music, video, calls)
+drives a full-window Metal scene. Three styles are available from the floating glass bar —
+**Orbit** (circular spectrum around a core that pulses on beats), **Spectrum** (mirrored bars
+with an oscilloscope) and **Tunnel** (rings racing towards the viewer with the bass) — along with
+a sensitivity slider and the system level meter (`NSLevelIndicator`).
+
+- Capture uses `ScreenCaptureKit` audio, excluding this app's own sounds. macOS asks for
+  *Screen & System Audio Recording* permission the first time; if it is refused, the page links
+  to the right pane of System Settings.
+- Capture runs only while the section is open, and stops as soon as you leave it.
+- Analysis lives in the portable `project-notebook-audio` crate: a 2048-point FFT every 512
+  samples into 64 log-spaced bands, loudness, bass/mid/treble energy, a zero-crossing-stable
+  oscilloscope trace and beat detection (spectral flux on the bass with an adaptive threshold).
+  Samples flow from the capture queue to the renderer directly; only lifecycle changes go through
+  the reducer.
+- Rendering shares the weather sky's Metal plumbing (wide-gamut, EDR-capable output), runs at up
+  to 60 fps (40 in Low Power Mode), pauses whenever the page is hidden, and calms down with Reduce
+  Motion (slower motion, no beat flashes).
+
+| Shortcut | Action |
+| --- | --- |
+| `Cmd+N` | New note |
+| `Cmd+S` | Save the current note (also saved when switching notes or leaving the app) |
+| `Cmd+O` | Open a project folder |
+| `Cmd+1` … `Cmd+4` | Show Notes, Project, Weather, Visualizer |
+| `Cmd+R` | Refresh the weather forecast |
+| `Cmd+Option+R` | Show the project folder in Finder |
