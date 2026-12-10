@@ -1,5 +1,9 @@
 [workspace]
-members = ["crates/project-notebook-core", "apps/project-notebook-macos"]
+members = [
+    "crates/project-notebook-core",
+    "crates/project-notebook-audio",
+    "apps/project-notebook-macos",
+]
 resolver = "3"
 
 [workspace.package]

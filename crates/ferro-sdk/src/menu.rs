@@ -170,6 +170,10 @@ pub struct MenuItem<E> {
     pub title: String,
     /// Optional keyboard shortcut.
     pub shortcut: Option<MenuShortcut>,
+    /// Optional platform symbol name drawn beside the title (an SF Symbol on Apple platforms).
+    ///
+    /// Standard edit actions receive their system icon automatically and ignore this value.
+    pub symbol: Option<String>,
     /// Item behaviour.
     pub kind: MenuItemKind<E>,
 }
@@ -181,6 +185,7 @@ impl<E> MenuItem<E> {
         Self {
             title: title.into(),
             shortcut: None,
+            symbol: None,
             kind: MenuItemKind::Command {
                 id: id.into(),
                 event,
@@ -199,6 +204,7 @@ impl<E> MenuItem<E> {
         Self {
             title: title.into(),
             shortcut,
+            symbol: None,
             kind: MenuItemKind::StandardEdit(action),
         }
     }
@@ -209,6 +215,7 @@ impl<E> MenuItem<E> {
         Self {
             title: String::new(),
             shortcut: None,
+            symbol: None,
             kind: MenuItemKind::Separator,
         }
     }
@@ -217,6 +224,13 @@ impl<E> MenuItem<E> {
     #[must_use]
     pub const fn shortcut(mut self, shortcut: MenuShortcut) -> Self {
         self.shortcut = Some(shortcut);
+        self
+    }
+
+    /// Attaches a platform symbol drawn beside the title.
+    #[must_use]
+    pub fn symbol(mut self, name: impl Into<String>) -> Self {
+        self.symbol = Some(name.into());
         self
     }
 

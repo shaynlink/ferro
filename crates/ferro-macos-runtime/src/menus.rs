@@ -7,7 +7,7 @@ use ferro_sdk::{
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadOnly, sel};
-use objc2_app_kit::{NSEventModifierFlags, NSMenu, NSMenuItem};
+use objc2_app_kit::{NSEventModifierFlags, NSImage, NSMenu, NSMenuItem};
 use objc2_foundation::{MainThreadMarker, NSInteger, NSString};
 
 use crate::capabilities::MacosCommand;
@@ -177,6 +177,13 @@ fn add_section<E: Clone>(
                 };
                 item.setTag(tag);
                 item.setEnabled(*enabled);
+                if let Some(name) = &entry.symbol {
+                    let name = NSString::from_str(name);
+                    item.setImage(
+                        NSImage::imageWithSystemSymbolName_accessibilityDescription(&name, None)
+                            .as_deref(),
+                    );
+                }
                 if entry.shortcut.is_some() {
                     item.setKeyEquivalentModifierMask(mask);
                 }

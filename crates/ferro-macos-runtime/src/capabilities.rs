@@ -110,6 +110,26 @@ pub enum AlertKind {
     Critical,
 }
 
+/// Privacy panes of System Settings that applications may send people to.
+///
+/// Only these fixed destinations are reachable: arbitrary `x-apple.systempreferences` URLs are
+/// still rejected by [`validate_external_url`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PrivacyPane {
+    /// Screen & System Audio Recording.
+    ScreenRecording,
+}
+
+impl PrivacyPane {
+    const fn settings_url(self) -> &'static str {
+        match self {
+            Self::ScreenRecording => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+            }
+        }
+    }
+}
+
 /// Result selected in a native confirmation dialogue.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Confirmation {
@@ -248,6 +268,26 @@ impl<E: 'static> MacosCapabilities<E> {
             FileDialogResult::Cancelled
         };
         self.sender.dispatch(map_result(result));
+    }
+
+    /// Opens a privacy pane of System Settings, where people grant the permission a feature needs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FerroError`] when macOS cannot open System Settings.
+    pub fn open_privacy_settings(&self, pane: PrivacyPane) -> Result<(), FerroError> {
+        let url = pane.settings_url();
+        let ns_url = NSURL::URLWithString(&NSString::from_str(url)).ok_or_else(|| {
+            FerroError::new(FerroErrorKind::Runtime, format!("invalid URL `{url}`"))
+        })?;
+        if NSWorkspace::sharedWorkspace().openURL(&ns_url) {
+            Ok(())
+        } else {
+            Err(FerroError::new(
+                FerroErrorKind::Runtime,
+                "macOS could not open System Settings",
+            ))
+        }
     }
 
     /// Opens a validated external or local URL via macOS `NSWorkspace`.

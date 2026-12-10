@@ -1,0 +1,11 @@
+[package]
+name = "project-notebook-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+realfft = "3.5.1"
+
+[lints]
+workspace = true
