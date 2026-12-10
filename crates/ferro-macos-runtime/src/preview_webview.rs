@@ -5,10 +5,10 @@
 use ferro_sdk::{FerroError, FerroErrorKind};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2::{define_class, msg_send, MainThreadOnly};
+use objc2::{MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::NSView;
 use objc2_foundation::{
-    MainThreadMarker, NSObject, NSObjectProtocol, NSRect, NSString, NSURLRequest, NSURL,
+    MainThreadMarker, NSObject, NSObjectProtocol, NSRect, NSString, NSURL, NSURLRequest,
 };
 use objc2_web_kit::{
     WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKWebView,

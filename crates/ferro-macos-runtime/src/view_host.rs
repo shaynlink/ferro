@@ -1,7 +1,7 @@
 //! Native `AppKit` view, vibrancy, traffic-light layout, and Metal layer helpers.
 
-use objc2::rc::Retained;
 use objc2::MainThreadOnly;
+use objc2::rc::Retained;
 use objc2_app_kit::{
     NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
     NSVisualEffectView, NSWindow, NSWindowButton,
