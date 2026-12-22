@@ -1,8 +1,9 @@
 //! Unit, UI automation, and accessibility test runner (`ferro test`).
 
 use std::fs;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command as ProcessCommand};
+use std::process::Command as ProcessCommand;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,7 @@ use ferro_testkit::{
 };
 use serde::Serialize;
 
-use crate::http_client::{discover_devtools_targets, http_get_text, http_post_json};
+use crate::http_client::{http_get_text, http_post_json};
 use crate::{BuildOptions, build_project};
 
 #[derive(Debug, Subcommand)]
@@ -331,45 +332,51 @@ fn run_live_macos_ui_scenario(
     screenshot_dir: Option<&Path>,
 ) -> Result<AutomationReport, String> {
     let bundle = build_project(project, Target::Macos, BuildOptions::default())?;
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|error| format!("could not reserve a DevTools port: {error}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|error| format!("could not read the DevTools port: {error}"))?
+        .port();
+    drop(listener);
+    let endpoint_url = format!("http://127.0.0.1:{port}");
     let mut child = ProcessCommand::new(&bundle.executable)
         .current_dir(project)
-        .env("FERRO_DEVTOOLS", "1")
+        .env("FERRO_DEVTOOLS_PORT", port.to_string())
         .spawn()
         .map_err(|error| format!("could not launch {}: {error}", bundle.path.display()))?;
 
-    let result = execute_against_running_app(&mut child, scenario, screenshot_dir);
+    let result = execute_against_running_app(&endpoint_url, scenario, screenshot_dir);
     let _ = child.kill();
     let _ = child.wait();
     result
 }
 
 fn execute_against_running_app(
-    child: &mut Child,
+    endpoint_url: &str,
     scenario: &AutomationScenario,
     screenshot_dir: Option<&Path>,
 ) -> Result<AutomationReport, String> {
-    let pid = child.id();
-    let mut endpoint_url = None;
     for _ in 0..50 {
-        if let Some(found) = discover_devtools_targets()
-            .into_iter()
-            .find(|item| item.pid == pid)
-        {
-            endpoint_url = Some(found.url);
-            break;
+        if http_get_text(endpoint_url, "/health").is_ok() {
+            return execute_against_endpoint(endpoint_url, scenario, screenshot_dir);
         }
         thread::sleep(Duration::from_millis(100));
     }
-    let url = endpoint_url.ok_or_else(|| {
-        "launched app did not publish a DevTools UI endpoint within 5s".to_owned()
-    })?;
+    Err("launched app did not start its DevTools UI endpoint within 5s".to_owned())
+}
 
-    let mut tree = fetch_live_ui_tree(&url)?;
+fn execute_against_endpoint(
+    endpoint_url: &str,
+    scenario: &AutomationScenario,
+    screenshot_dir: Option<&Path>,
+) -> Result<AutomationReport, String> {
+    let mut tree = wait_for_live_ui_tree(endpoint_url)?;
     let report = evaluate_scenario_on_tree(scenario, &mut tree, |action, current_tree| {
         let payload = serde_json::to_string(action).map_err(|error| error.to_string())?;
-        http_post_json(&url, "/ui/action", &payload)?;
+        http_post_json(endpoint_url, "/ui/action", &payload)?;
         thread::sleep(Duration::from_millis(120));
-        if let Ok(updated) = fetch_live_ui_tree(&url) {
+        if let Ok(updated) = fetch_live_ui_tree(endpoint_url) {
             *current_tree = updated;
         }
         Ok("dispatched to live AppKit window".to_owned())
@@ -393,6 +400,18 @@ fn fetch_live_ui_tree(base_url: &str) -> Result<UiTree, String> {
     let raw = http_get_text(base_url, "/ui")?;
     serde_json::from_str::<UiTree>(&raw)
         .map_err(|error| format!("could not decode live UI tree: {error}"))
+}
+
+fn wait_for_live_ui_tree(base_url: &str) -> Result<UiTree, String> {
+    let mut last_error = None;
+    for _ in 0..50 {
+        match fetch_live_ui_tree(base_url) {
+            Ok(tree) => return Ok(tree),
+            Err(error) => last_error = Some(error),
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Err(last_error.unwrap_or_else(|| "live UI tree did not become available within 5s".to_owned()))
 }
 
 fn run_all_tests(project: &Path, json: bool) -> Result<(), String> {

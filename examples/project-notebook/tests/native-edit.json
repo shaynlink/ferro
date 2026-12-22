@@ -1,0 +1,13 @@
+{
+  "name": "project-notebook-native-edit",
+  "steps": [
+    {
+      "action": "click",
+      "selector": { "text": "New Note" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "id": "notebook.editor.title" }
+    }
+  ]
+}

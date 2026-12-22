@@ -9,9 +9,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSControlSize, NSFocusRingType, NSFont,
-    NSFontWeightBold, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling,
-    NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute, NSLayoutConstraint,
+    NSAccessibility, NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSControlSize,
+    NSFocusRingType, NSFont, NSFontWeightBold, NSFontWeightRegular, NSFontWeightSemibold, NSImage,
+    NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute, NSLayoutConstraint,
     NSLayoutConstraintOrientation, NSLayoutGuide, NSLineBreakMode, NSScrollView, NSStackView,
     NSTableCellView, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate,
     NSTableViewStyle, NSTextAlignment, NSTextField, NSTextFieldDelegate, NSTextView,
@@ -444,6 +444,8 @@ impl Editor {
         body.setTextColor(Some(&NSColor::labelColor()));
         body.setTextContainerInset(NSSize::new(EDITOR_MARGIN - 5.0, TITLE_BAND));
         body.setDelegate(Some(ProtocolObject::from_ref(controller)));
+        body.setAccessibilityIdentifier(Some(&ns("notebook.editor.body")));
+        body.setAccessibilityLabel(Some(&ns("Note body")));
 
         let title = NSTextField::new(mtm);
         title.setBordered(false);
@@ -454,6 +456,8 @@ impl Editor {
             NSFontWeightBold
         })));
         title.setPlaceholderString(Some(&ns("Title")));
+        title.setAccessibilityIdentifier(Some(&ns("notebook.editor.title")));
+        title.setAccessibilityLabel(Some(&ns("Note title")));
         title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         // SAFETY: the controller is retained by the host for the window's whole lifetime.
         unsafe { title.setDelegate(Some(ProtocolObject::from_ref(controller))) };
