@@ -1,0 +1,15 @@
+[package]
+name = "ferro-runtime"
+description = "Platform-neutral runtime infrastructure shared by Ferro target adapters."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ferro-devtools = { path = "../ferro-devtools" }
+ferro-sdk = { path = "../ferro-sdk" }
+
+[lints]
+workspace = true
