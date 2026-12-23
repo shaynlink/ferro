@@ -23,7 +23,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use dispatch2::DispatchQueue;
-use ferro_devtools::{DevToolsDiscovery, DevToolsState, LocalDevToolsServer, TelemetryCollector};
+use ferro_devtools::{
+    DevToolsDiscovery, DevToolsState, LocalDevToolsServer, TelemetryCollector, WakeCallback,
+};
 use ferro_sdk::{
     AppEventProxy, Application, FerroError, FerroErrorKind, Lifecycle, MenuSection,
     WindowDescriptor, WindowId, WindowLifecycle,
@@ -40,8 +42,7 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSNotification, NSObject, NSObjectProtocol};
 
 use crate::async_bridge::{
-    MacosEventQueue, clear_main_flusher, create_event_proxy, invoke_main_flusher,
-    register_main_flusher,
+    MacosEventQueue, clear_main_flusher, create_event_proxy, register_main_flusher,
 };
 use crate::capabilities::WindowController;
 use crate::devtools_hud::{DEVTOOLS_WINDOW_ID, DevToolsHud};
@@ -193,6 +194,7 @@ struct Driver<A: Application, H: MacosHost<A>> {
     devtools_server: Option<LocalDevToolsServer>,
     devtools_discovery_path: Option<PathBuf>,
     devtools_hud: Option<DevToolsHud>,
+    devtools_wake_slot: Arc<Mutex<Option<WakeCallback>>>,
     telemetry_collector: TelemetryCollector,
     seen_reload_requests: u64,
     devtools_menu_enabled: bool,
@@ -483,10 +485,13 @@ where
             return;
         }
         let port = port_override.unwrap_or(0);
-        let wake = Arc::new(|| {
-            DispatchQueue::main().exec_async(|| {
-                invoke_main_flusher();
-            });
+        let wake_slot = Arc::clone(&self.devtools_wake_slot);
+        let wake: WakeCallback = Arc::new(move || {
+            if let Ok(guard) = wake_slot.lock()
+                && let Some(wake) = guard.as_ref()
+            {
+                wake();
+            }
         });
         if let Ok(server) = LocalDevToolsServer::start(port, Arc::clone(&self.devtools), Some(wake))
         {
@@ -765,6 +770,7 @@ where
     let main_thread =
         MainThreadMarker::new().expect("a Ferro macOS application must start on the main thread");
     let pending_events = Rc::new(RefCell::new(Vec::<Box<dyn Any>>::new()));
+    let devtools_wake_slot = Arc::new(Mutex::new(None));
     let async_queue = MacosEventQueue::new();
     let proxy = create_event_proxy(&async_queue);
     let descriptor = A::descriptor();
@@ -806,11 +812,31 @@ where
             devtools_server: None,
             devtools_discovery_path: None,
             devtools_hud: None,
+            devtools_wake_slot: Arc::clone(&devtools_wake_slot),
             telemetry_collector: TelemetryCollector::new(),
             seen_reload_requests: 0,
             devtools_menu_enabled,
         }))
     });
+
+    let weak_driver = Weak::into_raw(Rc::downgrade(&driver)) as usize;
+    let devtools_wake: WakeCallback = Arc::new(move || {
+        DispatchQueue::main().exec_async(move || {
+            // SAFETY: `weak_driver` is an intentionally retained weak reference for the
+            // application lifetime; it is reconstructed but not consumed on each wake.
+            let weak =
+                unsafe { Weak::from_raw(weak_driver as *const RefCell<Box<dyn RuntimeDriver>>) };
+            if let Some(driver) = weak.upgrade()
+                && let Ok(mut guard) = driver.try_borrow_mut()
+            {
+                guard.drain_async();
+            }
+            std::mem::forget(weak);
+        });
+    });
+    if let Ok(mut slot) = devtools_wake_slot.lock() {
+        *slot = Some(devtools_wake);
+    }
 
     let driver_for_async = Rc::downgrade(&driver);
     register_main_flusher(move || {
