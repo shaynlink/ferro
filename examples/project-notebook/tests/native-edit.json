@@ -8,6 +8,20 @@
     {
       "action": "assert_visible",
       "selector": { "id": "notebook.editor.title" }
+    },
+    {
+      "action": "set_text",
+      "selector": { "id": "notebook.editor.title" },
+      "text": "Native automation note"
+    },
+    {
+      "action": "wait",
+      "duration_ms": 2000
+    },
+    {
+      "action": "assert_text_contains",
+      "selector": { "id": "notebook.editor.title" },
+      "expected": "Native automation note"
     }
   ]
 }
