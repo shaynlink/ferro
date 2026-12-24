@@ -22,6 +22,16 @@
       "action": "assert_text_contains",
       "selector": { "id": "notebook.editor.title" },
       "expected": "Native automation note"
+    },
+    {
+      "action": "set_text",
+      "selector": { "id": "notebook.editor.body" },
+      "text": "This body was entered through native automation."
+    },
+    {
+      "action": "assert_text_contains",
+      "selector": { "id": "notebook.editor.body" },
+      "expected": "entered through native automation"
     }
   ]
 }

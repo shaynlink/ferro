@@ -5,7 +5,8 @@ use ferro_testkit::{UiAction, UiNode, UiRect, UiRole, UiSelector, UiTree};
 use objc2::Message;
 use objc2_app_kit::{
     NSAccessibility, NSApplication, NSButton, NSControl, NSControlTextDidChangeNotification,
-    NSMenu, NSMenuItem, NSScrollView, NSTextField, NSTextView, NSView, NSWindow,
+    NSMenu, NSMenuItem, NSScrollView, NSTextDidChangeNotification, NSTextField, NSTextView, NSView,
+    NSWindow,
 };
 use objc2_foundation::{MainThreadMarker, NSNotificationCenter, NSSize, NSString};
 
@@ -213,6 +214,12 @@ pub fn execute_ui_action(
             }
             if let Some(text_view) = target.downcast_ref::<NSTextView>() {
                 text_view.setString(&NSString::from_str(text));
+                // SAFETY: mirrors AppKit's documented edit notification so the host's text
+                // delegate dispatches the same state update as an interactive edit.
+                unsafe {
+                    NSNotificationCenter::defaultCenter()
+                        .postNotificationName_object(NSTextDidChangeNotification, Some(text_view));
+                }
                 return Ok("updated text view".to_owned());
             }
             Err("matched view does not support SetText".to_owned())
