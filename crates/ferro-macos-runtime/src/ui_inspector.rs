@@ -8,7 +8,7 @@ use objc2_app_kit::{
     NSMenu, NSMenuItem, NSScrollView, NSTableView, NSTextDidChangeNotification, NSTextField,
     NSTextView, NSView, NSWindow,
 };
-use objc2_foundation::{MainThreadMarker, NSNotificationCenter, NSSize, NSString};
+use objc2_foundation::{MainThreadMarker, NSIndexSet, NSNotificationCenter, NSSize, NSString};
 
 /// Captures a live [`UiTree`] snapshot by walking `window` and its `AppKit` subviews.
 #[must_use]
@@ -185,6 +185,13 @@ pub fn execute_ui_action(
             let content = window
                 .contentView()
                 .ok_or_else(|| "window has no content view".to_owned())?;
+            if let Some((table, row)) = find_matching_table_row(&content, selector) {
+                let indexes = NSIndexSet::indexSetWithIndex(
+                    usize::try_from(row).map_err(|_| "table row index is invalid".to_owned())?,
+                );
+                table.selectRowIndexes_byExtendingSelection(&indexes, false);
+                return Ok("selected table row".to_owned());
+            }
             if let Some(target) = find_matching_view(&content, selector) {
                 let control = target
                     .downcast_ref::<NSControl>()
@@ -257,6 +264,50 @@ pub fn execute_ui_action(
             }
         }
     }
+}
+
+fn find_matching_table_row(
+    view: &NSView,
+    selector: &UiSelector,
+) -> Option<(objc2::rc::Retained<NSTableView>, isize)> {
+    if view.isHidden() {
+        return None;
+    }
+    if let Some(table) = view.downcast_ref::<NSTableView>() {
+        for row in 0..table.numberOfRows().max(0) {
+            let cell = table.viewAtColumn_row_makeIfNecessary(0, row, true)?;
+            let node = capture_view_node(&cell, true);
+            if selector_matches_node(&node, selector) {
+                return Some((table.retain(), row));
+            }
+        }
+    }
+    for subview in view.subviews() {
+        if let Some(found) = find_matching_table_row(&subview, selector) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn selector_matches_node(node: &UiNode, selector: &UiSelector) -> bool {
+    let matches = match selector {
+        UiSelector::Id(expected) => node.id.as_deref() == Some(expected),
+        UiSelector::Text(needle) => {
+            node.title
+                .as_deref()
+                .is_some_and(|text| text.contains(needle))
+                || node
+                    .value
+                    .as_deref()
+                    .is_some_and(|text| text.contains(needle))
+        }
+    };
+    matches
+        || node
+            .children
+            .iter()
+            .any(|child| selector_matches_node(child, selector))
 }
 
 fn execute_menu_click(selector: &UiSelector) -> Result<String, String> {
