@@ -27,6 +27,16 @@ trace records the concrete Sandbox events and effects, while the network inspect
 Open-Meteo and RainViewer request with its total duration, response size, status or transport
 failure. A worker receives only a cloneable recorder, never AppKit state.
 
+For reproducible diagnostics, a live UI run can save one final artifact with GPU, RAM and process
+telemetry alongside the Sandbox state, UI tree, file-picker result (file names only) and binary
+transfer summaries:
+
+```sh
+cargo run -p ferro -- test ui --project examples/project-notebook --launch \
+  --scenario examples/project-notebook/tests/native-edit.json \
+  --snapshot-dir /tmp/ferro-sandbox-snapshots
+```
+
 ### Native persistence smoke test
 
 The macOS CI runs the note creation, edit, save, and relaunch path against a

@@ -554,7 +554,7 @@ struct Fetcher {
 }
 
 impl Fetcher {
-    fn get(&self, url: &str) -> Result<Vec<u8>, String> {
+    fn get(&self, label: &str, url: &str) -> Result<Vec<u8>, String> {
         let started = Instant::now();
         let result = self
             .transport
@@ -581,12 +581,28 @@ impl Fetcher {
                         started.elapsed(),
                         None,
                     );
+                    network.record_binary_transfer(
+                        label,
+                        Some("application/json"),
+                        response_bytes,
+                        1,
+                        started.elapsed(),
+                        None,
+                    );
                 }
                 Ok(response.body)
             }
             Err(error) => {
                 if let Some(network) = &self.network {
                     network.record_get(url, None, 0, started.elapsed(), Some(error.clone()));
+                    network.record_binary_transfer(
+                        label,
+                        Some("application/json"),
+                        0,
+                        0,
+                        started.elapsed(),
+                        Some(error.clone()),
+                    );
                 }
                 Err(error)
             }
@@ -621,7 +637,7 @@ impl NotebookHost {
         self.request(Request::Search, SEARCH_DEBOUNCE, move |fetcher| {
             Event::LocationsFound {
                 result: fetcher
-                    .get(&geocoding_url(&query))
+                    .get("weather.geocoding", &geocoding_url(&query))
                     .and_then(|body| decode_locations(&body)),
                 query,
             }
@@ -631,17 +647,17 @@ impl NotebookHost {
     fn fetch_forecast(&mut self, location: WeatherLocation) {
         self.request(Request::Forecast, Duration::ZERO, move |fetcher| {
             let result = fetcher
-                .get(&forecast_url(&location))
+                .get("weather.forecast", &forecast_url(&location))
                 .and_then(|body| decode_forecast(&body, now_ms()))
                 .map(|mut forecast| {
                     // Air quality and radar enrich the page; their failure never hides
                     // the forecast itself.
                     forecast.air_quality = fetcher
-                        .get(&air_quality_url(&location))
+                        .get("weather.air-quality", &air_quality_url(&location))
                         .and_then(|body| decode_air_quality(&body))
                         .ok();
                     forecast.radar = fetcher
-                        .get(RADAR_INDEX_URL)
+                        .get("weather.radar-index", RADAR_INDEX_URL)
                         .and_then(|body| decode_radar(&body))
                         .ok();
                     forecast

@@ -2,6 +2,7 @@
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
@@ -29,12 +30,46 @@ pub struct DevToolsState {
     pub ui_tree: Option<UiTree>,
     /// Application-provided structured diagnostic snapshot.
     pub app_snapshot: Option<serde_json::Value>,
+    /// Most recent native file-selection result, with paths redacted to file names.
+    pub file_selection: Option<FileSelectionSnapshot>,
+    /// Recent application stream or binary-transfer summaries.
+    pub binary_transfers: Vec<BinaryTransferSnapshot>,
     /// Count of hot-reload triggers received via `/dev/reload`.
     pub reload_requests: u64,
     /// Count of graceful shutdown requests received via `/dev/terminate`.
     pub terminate_requests: u64,
     /// Queued UI actions awaiting execution on the native UI thread.
     pub pending_actions: Vec<QueuedUiAction>,
+}
+
+/// Privacy-preserving result of a native open or save panel.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct FileSelectionSnapshot {
+    /// Kind of panel shown (`files`, `files-multiple`, `folder`, or `save`).
+    pub mode: String,
+    /// Whether the panel was confirmed instead of cancelled.
+    pub confirmed: bool,
+    /// Basenames only; absolute local paths are deliberately not exposed to `DevTools`.
+    pub selected_names: Vec<String>,
+}
+
+/// Metadata for a completed application binary transfer or buffered stream.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BinaryTransferSnapshot {
+    /// Host-supplied operation label.
+    pub label: String,
+    /// Media type when known.
+    pub media_type: Option<String>,
+    /// Number of bytes received or processed.
+    pub bytes: u64,
+    /// Number of chunks represented by this summary.
+    pub chunks: u64,
+    /// End-to-end transfer time in milliseconds.
+    pub duration_ms: f64,
+    /// Whether the transfer completed successfully.
+    pub succeeded: bool,
+    /// Readable failure description when it did not complete.
+    pub error: Option<String>,
 }
 
 /// A UI action submitted by a loopback client and its one-shot completion channel.
@@ -78,10 +113,40 @@ impl DevToolsState {
             network: NetworkInspector::new(500),
             ui_tree: None,
             app_snapshot: None,
+            file_selection: None,
+            binary_transfers: Vec::new(),
             reload_requests: 0,
             terminate_requests: 0,
             pending_actions: Vec::new(),
         }
+    }
+
+    /// Records a native panel result without retaining private absolute paths.
+    pub fn record_file_selection(&mut self, mode: impl Into<String>, paths: Option<&[PathBuf]>) {
+        self.file_selection = Some(FileSelectionSnapshot {
+            mode: mode.into(),
+            confirmed: paths.is_some(),
+            selected_names: paths.map_or_else(Vec::new, |paths| {
+                paths
+                    .iter()
+                    .map(|path| {
+                        path.file_name()
+                            .unwrap_or(path.as_os_str())
+                            .to_string_lossy()
+                            .into_owned()
+                    })
+                    .collect()
+            }),
+        });
+    }
+
+    /// Retains a bounded summary of a stream or binary payload.
+    pub fn record_binary_transfer(&mut self, transfer: BinaryTransferSnapshot) {
+        const MAX_BINARY_TRANSFERS: usize = 100;
+        if self.binary_transfers.len() == MAX_BINARY_TRANSFERS {
+            self.binary_transfers.remove(0);
+        }
+        self.binary_transfers.push(transfer);
     }
 }
 
@@ -245,6 +310,22 @@ fn route_request(
                         serde_json::to_string_pretty(snapshot).unwrap_or_else(|_| "{}".to_owned())
                     },
                 ),
+            )
+        }
+        ("GET", "/snapshot") => {
+            let telemetry = collector.collect(Some(std::process::id()), Duration::ZERO);
+            let guard = lock_state(state)?;
+            (
+                "200 OK",
+                "application/json",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "app": guard.app_snapshot,
+                    "ui": guard.ui_tree,
+                    "file_selection": guard.file_selection,
+                    "binary_transfers": guard.binary_transfers,
+                    "telemetry": telemetry,
+                }))
+                .unwrap_or_else(|_| "{}".to_owned()),
             )
         }
         ("GET", "/profile" | "/profile/trace.json" | "/profile/flamegraph.svg") => {
@@ -423,9 +504,10 @@ fn render_dashboard_html() -> String {
 </head>
 <body>
 <h1>Ferro DevTools Inspector</h1>
-<p><button onclick="refreshAll()">Refresh</button> <button onclick="triggerReload()">Trigger Hot Reload</button></p>
+<p><button onclick="refreshAll()">Refresh</button> <button onclick="captureSnapshot()">Capture Snapshot</button> <button onclick="triggerReload()">Trigger Hot Reload</button></p>
 <div class="grid">
   <div class="card"><h2>Sandbox State</h2><pre id="app">Loading…</pre></div>
+  <div class="card"><h2>Unified Snapshot</h2><pre id="snapshot">Loading…</pre></div>
   <div class="card"><h2>System & Hardware Telemetry</h2><pre id="telemetry">Loading…</pre></div>
   <div class="card"><h2>State & Event Trace</h2><pre id="trace">Loading…</pre></div>
   <div class="card"><h2>Profiler Summary</h2><pre id="profile">Loading…</pre></div>
@@ -449,6 +531,7 @@ function refreshAll() {
   fetchText('/network', 'network');
   fetchText('/ui', 'ui');
 }
+function captureSnapshot() { fetchText('/snapshot', 'snapshot'); }
 async function triggerReload() {
   await fetch('/dev/reload', { method: 'POST' });
   refreshAll();
@@ -465,12 +548,13 @@ setInterval(refreshAll, 2000);
 mod tests {
     use std::io::{Read, Write};
     use std::net::TcpStream;
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     use ferro_testkit::{UiNode, UiRect, UiRole, UiTree};
 
-    use super::{DevToolsState, LocalDevToolsServer};
+    use super::{BinaryTransferSnapshot, DevToolsState, LocalDevToolsServer};
     use crate::network::NetworkTiming;
 
     fn http_get(addr: std::net::SocketAddr, req: &str) -> String {
@@ -524,6 +608,19 @@ mod tests {
             "storage": { "notes": 1 },
             "weather": { "forecast_cached": true },
         }));
+        {
+            let mut guard = state.lock().expect("lock");
+            guard.record_file_selection("files", Some(&[PathBuf::from("/tmp/report.bin")]));
+            guard.record_binary_transfer(BinaryTransferSnapshot {
+                label: "weather.forecast".to_owned(),
+                media_type: Some("application/json".to_owned()),
+                bytes: 512,
+                chunks: 1,
+                duration_ms: 42.0,
+                succeeded: true,
+                error: None,
+            });
+        }
         let app = http_get(
             server.addr(),
             "GET /app HTTP/1.1\r\nHost: localhost\r\n\r\n",
@@ -531,6 +628,15 @@ mod tests {
         assert!(app.contains("200 OK"));
         assert!(app.contains("\"notes\": 1"));
         assert!(app.contains("\"forecast_cached\": true"));
+
+        let snapshot = http_get(
+            server.addr(),
+            "GET /snapshot HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
+        assert!(snapshot.contains("200 OK"));
+        assert!(snapshot.contains("\"gpu\""));
+        assert!(snapshot.contains("\"report.bin\""));
+        assert!(snapshot.contains("\"weather.forecast\""));
 
         let svg = http_get(
             server.addr(),

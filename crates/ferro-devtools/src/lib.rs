@@ -20,7 +20,8 @@ pub use profiler::{
     render_svg_flamegraph, top_hot_frames,
 };
 pub use server::{
-    DevToolsDiscovery, DevToolsState, LocalDevToolsServer, QueuedUiAction, WakeCallback,
+    BinaryTransferSnapshot, DevToolsDiscovery, DevToolsState, FileSelectionSnapshot,
+    LocalDevToolsServer, QueuedUiAction, WakeCallback,
 };
 pub use telemetry::{
     CpuTelemetry, DiskIoTelemetry, GpuTelemetry, MemoryTelemetry, NetworkInterfaceTelemetry,

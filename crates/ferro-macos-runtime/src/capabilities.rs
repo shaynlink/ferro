@@ -6,7 +6,9 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ferro_devtools::{DevToolsState, NetworkHeader, NetworkTiming, ProfileSummary};
+use ferro_devtools::{
+    BinaryTransferSnapshot, DevToolsState, NetworkHeader, NetworkTiming, ProfileSummary,
+};
 use ferro_sdk::{FerroError, FerroErrorKind, WindowDescriptor, WindowId};
 use ferro_testkit::UiTree;
 use objc2::MainThreadOnly;
@@ -219,6 +221,29 @@ impl NetworkRecorder {
             );
         }
     }
+
+    /// Records metadata for a buffered response or stream without retaining its contents.
+    pub fn record_binary_transfer(
+        &self,
+        label: &str,
+        media_type: Option<&str>,
+        bytes: u64,
+        chunks: u64,
+        duration: Duration,
+        error: Option<String>,
+    ) {
+        if let Ok(mut guard) = self.devtools.lock() {
+            guard.record_binary_transfer(BinaryTransferSnapshot {
+                label: label.to_owned(),
+                media_type: media_type.map(str::to_owned),
+                bytes,
+                chunks,
+                duration_ms: duration.as_secs_f64() * 1_000.0,
+                succeeded: error.is_none(),
+                error,
+            });
+        }
+    }
 }
 
 impl<E: 'static> MacosCapabilities<E> {
@@ -288,6 +313,19 @@ impl<E: 'static> MacosCapabilities<E> {
         } else {
             FileDialogResult::Cancelled
         };
+        if let Ok(mut devtools) = self.devtools.lock() {
+            let mode = match mode {
+                OpenPanelMode::Files { multiple: true } => "files-multiple",
+                OpenPanelMode::Files { multiple: false } => "files",
+                OpenPanelMode::Folder => "folder",
+            };
+            match &result {
+                FileDialogResult::Selected(paths) => {
+                    devtools.record_file_selection(mode, Some(paths));
+                }
+                FileDialogResult::Cancelled => devtools.record_file_selection(mode, None),
+            }
+        }
         self.sender.dispatch(map_result(result));
     }
 
@@ -305,6 +343,14 @@ impl<E: 'static> MacosCapabilities<E> {
         } else {
             FileDialogResult::Cancelled
         };
+        if let Ok(mut devtools) = self.devtools.lock() {
+            match &result {
+                FileDialogResult::Selected(paths) => {
+                    devtools.record_file_selection("save", Some(paths));
+                }
+                FileDialogResult::Cancelled => devtools.record_file_selection("save", None),
+            }
+        }
         self.sender.dispatch(map_result(result));
     }
 
