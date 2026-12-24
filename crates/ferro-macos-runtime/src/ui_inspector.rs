@@ -4,9 +4,10 @@ use ferro_sdk::WindowId;
 use ferro_testkit::{UiAction, UiNode, UiRect, UiRole, UiSelector, UiTree};
 use objc2::Message;
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSControl, NSScrollView, NSTextField, NSTextView, NSView, NSWindow,
+    NSAccessibility, NSButton, NSControl, NSControlTextDidChangeNotification, NSScrollView,
+    NSTextField, NSTextView, NSView, NSWindow,
 };
-use objc2_foundation::{NSSize, NSString};
+use objc2_foundation::{NSNotificationCenter, NSSize, NSString};
 
 /// Captures a live [`UiTree`] snapshot by walking `window` and its `AppKit` subviews.
 #[must_use]
@@ -29,7 +30,7 @@ pub fn capture_ui_tree(app_name: &str, window_id: &WindowId, window: &NSWindow) 
     root.focused = window.isKeyWindow();
 
     if let Some(content) = window.contentView() {
-        root.children.push(capture_view_node(&content));
+        root.children.push(capture_view_node(&content, true));
     }
 
     UiTree {
@@ -39,7 +40,7 @@ pub fn capture_ui_tree(app_name: &str, window_id: &WindowId, window: &NSWindow) 
     }
 }
 
-fn capture_view_node(view: &NSView) -> UiNode {
+fn capture_view_node(view: &NSView, parent_visible: bool) -> UiNode {
     let class_name = view.class().name().to_string_lossy().into_owned();
     let rect = view.frame();
     let frame = UiRect::new(
@@ -50,7 +51,8 @@ fn capture_view_node(view: &NSView) -> UiNode {
     );
 
     let role = classify_view_role(view, &class_name);
-    let mut node = UiNode::new(class_name, role, frame).with_visible(!view.isHidden());
+    let visible = parent_visible && !view.isHidden();
+    let mut node = UiNode::new(class_name, role, frame).with_visible(visible);
 
     if let Some(ax_id) = view.accessibilityIdentifier() {
         let id = ax_id.to_string();
@@ -91,7 +93,7 @@ fn capture_view_node(view: &NSView) -> UiNode {
     }
 
     for subview in view.subviews() {
-        node.children.push(capture_view_node(&subview));
+        node.children.push(capture_view_node(&subview, visible));
     }
     node
 }
@@ -157,6 +159,19 @@ pub fn execute_ui_action(
                 .ok_or_else(|| "window has no content view".to_owned())?;
             let target = find_matching_view(&content, selector)
                 .ok_or_else(|| format!("UI element matching {selector:?} not found"))?;
+            if let Some(field) = target.downcast_ref::<NSTextField>() {
+                field.setStringValue(&NSString::from_str(text));
+                // SAFETY: this is AppKit's documented text-change notification, posted on the
+                // main thread with the edited `NSTextField` as its object. It lets the app's
+                // regular delegate turn automation input into a reducer event.
+                unsafe {
+                    NSNotificationCenter::defaultCenter().postNotificationName_object(
+                        NSControlTextDidChangeNotification,
+                        Some(field),
+                    );
+                }
+                return Ok("updated text field".to_owned());
+            }
             if let Some(control) = target.downcast_ref::<NSControl>() {
                 control.setStringValue(&NSString::from_str(text));
                 return Ok("updated control text".to_owned());
@@ -194,6 +209,9 @@ pub fn execute_ui_action(
 }
 
 fn find_matching_view(view: &NSView, selector: &UiSelector) -> Option<objc2::rc::Retained<NSView>> {
+    if view.isHidden() {
+        return None;
+    }
     if view_matches(view, selector) {
         return Some(view.retain());
     }

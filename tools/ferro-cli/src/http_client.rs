@@ -95,7 +95,9 @@ fn http_request(base_url: &str, method: &str, path: &str, body: &str) -> Result<
     let authority = clean.strip_prefix("http://").unwrap_or(&clean);
     let mut stream = TcpStream::connect(authority)
         .map_err(|error| format!("could not connect to DevTools at {clean}: {error}"))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    // `/ui/action` is transactional: it waits for the native main loop to
+    // execute the action and publish a post-action snapshot.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(7)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
 
     let request = if method == "POST" {

@@ -374,12 +374,10 @@ fn execute_against_endpoint(
     let mut tree = wait_for_live_ui_tree(endpoint_url)?;
     let report = evaluate_scenario_on_tree(scenario, &mut tree, |action, current_tree| {
         let payload = serde_json::to_string(action).map_err(|error| error.to_string())?;
-        http_post_json(endpoint_url, "/ui/action", &payload)?;
-        thread::sleep(Duration::from_millis(120));
-        if let Ok(updated) = fetch_live_ui_tree(endpoint_url) {
-            *current_tree = updated;
-        }
-        Ok("dispatched to live AppKit window".to_owned())
+        let snapshot = http_post_json(endpoint_url, "/ui/action", &payload)?;
+        *current_tree = serde_json::from_str::<UiTree>(&snapshot)
+            .map_err(|error| format!("could not decode transactional UI snapshot: {error}"))?;
+        Ok("confirmed by live AppKit window".to_owned())
     });
 
     if let Some(dir) = screenshot_dir

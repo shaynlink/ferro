@@ -393,6 +393,7 @@ where
     }
 
     fn flush_pending_events(&mut self) {
+        let mut completed_actions = Vec::new();
         loop {
             let queued = std::mem::take(&mut *self.pending_events.borrow_mut());
             let async_events = self.async_queue.drain();
@@ -421,8 +422,27 @@ where
                 self.seen_reload_requests = reload_count;
                 self.perform_hot_reload();
             }
-            for raw_action in pending_actions {
-                self.process_queued_ui_action(&raw_action);
+            for pending_action in pending_actions {
+                match self.process_queued_ui_action(pending_action.payload()) {
+                    Ok(()) => completed_actions.push(pending_action),
+                    Err(error) => pending_action.complete(Err(error)),
+                }
+            }
+        }
+        if !completed_actions.is_empty() {
+            self.sync_ui_snapshot_and_hud();
+            let result = self
+                .devtools
+                .lock()
+                .map_err(|_| "DevTools state lock poisoned".to_owned())
+                .and_then(|guard| {
+                    guard
+                        .ui_tree
+                        .clone()
+                        .ok_or_else(|| "native UI tree is unavailable".to_owned())
+                });
+            for pending_action in completed_actions {
+                pending_action.complete(result.clone());
             }
         }
     }
@@ -434,25 +454,20 @@ where
         self.sync_ui_snapshot_and_hud();
     }
 
-    fn process_queued_ui_action(&mut self, raw_action: &str) {
-        let Ok(action) = serde_json::from_str::<UiAction>(raw_action) else {
-            return;
-        };
+    fn process_queued_ui_action(&mut self, raw_action: &str) -> Result<(), String> {
+        let action = serde_json::from_str::<UiAction>(raw_action)
+            .map_err(|error| format!("invalid UI action: {error}"))?;
         let target_id = match &action {
             UiAction::ResizeWindow { window_id, .. } => WindowId::new(window_id.as_str()),
             _ => WindowId::main(),
         };
         let registry = self.windows.borrow();
-        if let Some(window) = registry.get(&target_id) {
-            let _ = ui_inspector::execute_ui_action(
-                A::descriptor().name(),
-                &target_id,
-                window,
-                &action,
-            );
-        }
+        let window = registry
+            .get(&target_id)
+            .ok_or_else(|| format!("window `{}` is not open", target_id.as_str()))?;
+        ui_inspector::execute_ui_action(A::descriptor().name(), &target_id, window, &action)?;
         drop(registry);
-        self.sync_ui_snapshot_and_hud();
+        Ok(())
     }
 
     fn toggle_devtools_hud(&mut self, main_thread: MainThreadMarker) {

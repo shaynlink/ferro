@@ -70,10 +70,10 @@ const WINDOW_HEIGHT: f64 = 720.0;
 
 fn no_folder() -> EmptyContent {
     EmptyContent {
-        symbol: "folder.badge.plus",
+        symbol: "square.and.pencil",
         title: "No Project Folder",
-        message: "Choose a folder to keep this notebook alongside your project. Notes are stored in its .ferro-notebook directory.".to_owned(),
-        action: Some(("Open Project Folder…", sel!(openProject:))),
+        message: "Create a note now, then choose a folder when you are ready to save it alongside your project.".to_owned(),
+        action: Some(("New Note", sel!(newNote:))),
     }
 }
 

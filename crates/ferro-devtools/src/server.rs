@@ -3,6 +3,7 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -28,8 +29,39 @@ pub struct DevToolsState {
     pub ui_tree: Option<UiTree>,
     /// Count of hot-reload triggers received via `/dev/reload`.
     pub reload_requests: u64,
-    /// Queued UI action payloads posted to `/ui/action`.
-    pub pending_actions: Vec<String>,
+    /// Queued UI actions awaiting execution on the native UI thread.
+    pub pending_actions: Vec<QueuedUiAction>,
+}
+
+/// A UI action submitted by a loopback client and its one-shot completion channel.
+///
+/// Native runtimes must complete a request only after they have drained the event
+/// work it produced and captured the resulting UI tree. This makes `/ui/action`
+/// an action transaction rather than a best-effort queue write.
+#[derive(Debug)]
+pub struct QueuedUiAction {
+    payload: String,
+    completion: SyncSender<Result<UiTree, String>>,
+}
+
+impl QueuedUiAction {
+    fn new(payload: String, completion: SyncSender<Result<UiTree, String>>) -> Self {
+        Self {
+            payload,
+            completion,
+        }
+    }
+
+    /// Returns the serialized [`UiAction`](ferro_testkit::UiAction) submitted by the client.
+    #[must_use]
+    pub fn payload(&self) -> &str {
+        &self.payload
+    }
+
+    /// Resolves the pending HTTP request with its post-action UI snapshot or error.
+    pub fn complete(self, result: Result<UiTree, String>) {
+        let _ = self.completion.send(result);
+    }
 }
 
 impl DevToolsState {
@@ -297,16 +329,36 @@ fn serve_control_route(
         return Ok(("200 OK", "application/json", payload));
     }
     if path == "/ui/action" {
-        guard.pending_actions.push(body.trim().to_owned());
+        let Some(wake) = on_wake else {
+            return Ok((
+                "503 Service Unavailable",
+                "application/json",
+                "{\"error\":\"native UI runtime is unavailable\"}".to_owned(),
+            ));
+        };
+        let (completion, response) = sync_channel(1);
+        guard
+            .pending_actions
+            .push(QueuedUiAction::new(body.trim().to_owned(), completion));
         drop(guard);
-        if let Some(wake) = on_wake {
-            wake();
-        }
-        return Ok((
-            "202 Accepted",
-            "application/json",
-            "{\"queued\":true}".to_owned(),
-        ));
+        wake();
+        return Ok(match response.recv_timeout(Duration::from_secs(5)) {
+            Ok(Ok(tree)) => (
+                "200 OK",
+                "application/json",
+                serde_json::to_string_pretty(&tree).unwrap_or_else(|_| "{}".to_owned()),
+            ),
+            Ok(Err(error)) => (
+                "422 Unprocessable Content",
+                "application/json",
+                serde_json::json!({ "error": error }).to_string(),
+            ),
+            Err(_) => (
+                "504 Gateway Timeout",
+                "application/json",
+                "{\"error\":\"native UI action was not completed within 5 seconds\"}".to_owned(),
+            ),
+        });
     }
     guard.reload_requests += 1;
     let count = guard.reload_requests;
@@ -382,6 +434,8 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
+    use ferro_testkit::{UiNode, UiRect, UiRole, UiTree};
+
     use super::{DevToolsState, LocalDevToolsServer};
     use crate::network::NetworkTiming;
 
@@ -450,6 +504,50 @@ mod tests {
         );
         assert!(reload.contains("\"reloaded\":true"));
         assert_eq!(wakes.load(Ordering::Relaxed), 1);
+
+        server.stop();
+    }
+
+    #[test]
+    fn ui_action_returns_the_snapshot_confirmed_by_the_native_runtime() {
+        let state = Arc::new(Mutex::new(DevToolsState::new("Atlas", "dev.ferro.atlas")));
+        let state_for_wake = Arc::clone(&state);
+        let mut server = LocalDevToolsServer::start(
+            0,
+            state,
+            Some(Arc::new(move || {
+                let actions = {
+                    let mut guard = state_for_wake.lock().expect("lock action queue");
+                    std::mem::take(&mut guard.pending_actions)
+                };
+                for action in actions {
+                    assert!(action.payload().contains("set_text"));
+                    action.complete(Ok(UiTree {
+                        app_name: "Atlas".to_owned(),
+                        window_id: "main".to_owned(),
+                        root: UiNode::new(
+                            "NSTextField",
+                            UiRole::TextField,
+                            UiRect::new(0.0, 0.0, 200.0, 32.0),
+                        )
+                        .with_id("editor.title")
+                        .with_value("Updated"),
+                    }));
+                }
+            })),
+        )
+        .expect("start devtools server");
+
+        let body = r#"{"action":"set_text","selector":{"id":"editor.title"},"text":"Updated"}"#;
+        let response = http_get(
+            server.addr(),
+            &format!(
+                "POST /ui/action HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        );
+        assert!(response.contains("200 OK"));
+        assert!(response.contains("\"value\": \"Updated\""));
 
         server.stop();
     }
