@@ -29,6 +29,8 @@ pub struct DevToolsState {
     pub ui_tree: Option<UiTree>,
     /// Count of hot-reload triggers received via `/dev/reload`.
     pub reload_requests: u64,
+    /// Count of graceful shutdown requests received via `/dev/terminate`.
+    pub terminate_requests: u64,
     /// Queued UI actions awaiting execution on the native UI thread.
     pub pending_actions: Vec<QueuedUiAction>,
 }
@@ -74,6 +76,7 @@ impl DevToolsState {
             network: NetworkInspector::new(500),
             ui_tree: None,
             reload_requests: 0,
+            terminate_requests: 0,
             pending_actions: Vec::new(),
         }
     }
@@ -240,7 +243,7 @@ fn route_request(
                 serde_json::to_string_pretty(&snapshot).unwrap_or_else(|_| "{}".to_owned()),
             )
         }
-        ("GET", "/ui") | ("POST", "/ui/action" | "/dev/reload") => {
+        ("GET", "/ui") | ("POST", "/ui/action" | "/dev/reload" | "/dev/terminate") => {
             serve_control_route(method, path, body, state, on_wake)?
         }
         _ => (
@@ -359,6 +362,19 @@ fn serve_control_route(
                 "{\"error\":\"native UI action was not completed within 5 seconds\"}".to_owned(),
             ),
         });
+    }
+    if path == "/dev/terminate" {
+        guard.terminate_requests += 1;
+        let count = guard.terminate_requests;
+        drop(guard);
+        if let Some(wake) = on_wake {
+            wake();
+        }
+        return Ok((
+            "200 OK",
+            "application/json",
+            format!("{{\"terminating\":true,\"count\":{count}}}"),
+        ));
     }
     guard.reload_requests += 1;
     let count = guard.reload_requests;
@@ -504,6 +520,18 @@ mod tests {
         );
         assert!(reload.contains("\"reloaded\":true"));
         assert_eq!(wakes.load(Ordering::Relaxed), 1);
+
+        let terminate = http_get(
+            server.addr(),
+            "POST /dev/terminate HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n",
+        );
+        assert!(terminate.contains("\"terminating\":true"));
+        assert_eq!(wakes.load(Ordering::Relaxed), 2);
+        assert_eq!(
+            state.lock().expect("lock").terminate_requests,
+            1,
+            "terminate endpoint must queue exactly one graceful shutdown"
+        );
 
         server.stop();
     }

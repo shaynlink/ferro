@@ -347,9 +347,30 @@ fn run_live_macos_ui_scenario(
         .map_err(|error| format!("could not launch {}: {error}", bundle.path.display()))?;
 
     let result = execute_against_running_app(&endpoint_url, scenario, screenshot_dir);
+    let shutdown = stop_live_macos_app(&endpoint_url, &mut child);
+    match (result, shutdown) {
+        (Ok(report), Ok(())) => Ok(report),
+        (Err(error), _) | (_, Err(error)) => Err(error),
+    }
+}
+
+fn stop_live_macos_app(endpoint_url: &str, child: &mut std::process::Child) -> Result<(), String> {
+    let request = http_post_json(endpoint_url, "/dev/terminate", "{}");
+    for _ in 0..50 {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return request.map(|_| ()),
+            Ok(Some(status)) => {
+                return Err(format!("launched app exited unsuccessfully: {status}"));
+            }
+            Ok(None) => thread::sleep(Duration::from_millis(100)),
+            Err(error) => return Err(format!("could not wait for launched app: {error}")),
+        }
+    }
     let _ = child.kill();
     let _ = child.wait();
-    result
+    Err(request
+        .err()
+        .unwrap_or_else(|| "launched app did not terminate gracefully within 5 seconds".to_owned()))
 }
 
 fn execute_against_running_app(

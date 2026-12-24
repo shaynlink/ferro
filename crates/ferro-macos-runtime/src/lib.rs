@@ -203,6 +203,7 @@ struct Driver<A: Application, H: MacosHost<A>> {
     devtools_wake_slot: Arc<Mutex<Option<WakeCallback>>>,
     telemetry_collector: TelemetryCollector,
     seen_reload_requests: u64,
+    seen_terminate_requests: u64,
     devtools_menu_enabled: bool,
 }
 
@@ -400,22 +401,32 @@ where
 
     fn flush_pending_events(&mut self) {
         let mut completed_actions = Vec::new();
+        let mut terminate_after_flush = false;
         loop {
             let queued = std::mem::take(&mut *self.pending_events.borrow_mut());
             let queued_commands = std::mem::take(&mut *self.pending_commands.borrow_mut());
             let async_events = self.async_queue.drain();
-            let (reload_count, pending_actions) = self.devtools.lock().map_or_else(
-                |_| (self.seen_reload_requests, Vec::new()),
-                |mut guard| {
-                    let actions = std::mem::take(&mut guard.pending_actions);
-                    (guard.reload_requests, actions)
-                },
-            );
+            let (reload_count, terminate_count, pending_actions) =
+                self.devtools.lock().map_or_else(
+                    |_| {
+                        (
+                            self.seen_reload_requests,
+                            self.seen_terminate_requests,
+                            Vec::new(),
+                        )
+                    },
+                    |mut guard| {
+                        let actions = std::mem::take(&mut guard.pending_actions);
+                        (guard.reload_requests, guard.terminate_requests, actions)
+                    },
+                );
             let needs_reload = reload_count > self.seen_reload_requests;
+            let needs_terminate = terminate_count > self.seen_terminate_requests;
             if queued.is_empty()
                 && async_events.is_empty()
                 && queued_commands.is_empty()
                 && !needs_reload
+                && !needs_terminate
                 && pending_actions.is_empty()
             {
                 break;
@@ -435,6 +446,10 @@ where
             if needs_reload {
                 self.seen_reload_requests = reload_count;
                 self.perform_hot_reload();
+            }
+            if needs_terminate {
+                self.seen_terminate_requests = terminate_count;
+                terminate_after_flush = true;
             }
             for pending_action in pending_actions {
                 match self.process_queued_ui_action(pending_action.payload()) {
@@ -459,6 +474,16 @@ where
                 pending_action.complete(result.clone());
             }
         }
+        if terminate_after_flush {
+            self.terminate_from_devtools();
+        }
+    }
+
+    fn terminate_from_devtools(&mut self) {
+        self.lifecycle(Lifecycle::Terminating);
+        let main_thread =
+            MainThreadMarker::new().expect("Ferro termination runs on the macOS main thread");
+        NSApplication::sharedApplication(main_thread).terminate(None);
     }
 
     fn perform_hot_reload(&mut self) {
@@ -869,6 +894,7 @@ where
             devtools_wake_slot: Arc::clone(&devtools_wake_slot),
             telemetry_collector: TelemetryCollector::new(),
             seen_reload_requests: 0,
+            seen_terminate_requests: 0,
             devtools_menu_enabled,
         }))
     });

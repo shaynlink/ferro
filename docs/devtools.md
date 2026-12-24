@@ -14,6 +14,7 @@ Ferro includes an integrated developer toolchain across `ferro-devtools`, `ferro
 
 - `ferro-state::TimeTravelStore`: retains state transition snapshots with `jump_to`, `step_back`, and `step_forward`.
 - `ferro-macos-runtime`: injects a **Debug** menu (`Cmd+Opt+D` to toggle the native `DevTools` HUD window, `Cmd+Opt+R` to trigger hot reload) and serves loopback-only (`127.0.0.1`) diagnostics when `FERRO_DEVTOOLS=1` or `FERRO_DEVTOOLS_PORT` is set.
+- `POST /dev/terminate`: asks the macOS runtime to run its normal termination lifecycle and exit. `ferro test ui --launch` uses it after every scenario, then fails if the process does not exit within five seconds.
 - `ferro debug launch [--lldb] [--hud] [--devtools-port <port>]`: builds and launches under DevTools or `lldb`.
 - `ferro debug attach --pid <pid> [--backtrace]`: attaches `lldb` or captures all-thread backtraces.
 - `ferro debug inspect [--bundle <path> | --project <path>]`: inspects `Info.plist`, Mach-O architectures (`lipo`), linked libraries (`otool -L`), bundle footprint, and `codesign` status.
