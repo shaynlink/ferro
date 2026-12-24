@@ -14,6 +14,8 @@ Ferro includes an integrated developer toolchain across `ferro-devtools`, `ferro
 
 - `ferro-state::TimeTravelStore`: retains state transition snapshots with `jump_to`, `step_back`, and `step_forward`.
 - `ferro-macos-runtime`: injects a **Debug** menu (`Cmd+Opt+D` to toggle the native `DevTools` HUD window, `Cmd+Opt+R` to trigger hot reload) and serves loopback-only (`127.0.0.1`) diagnostics when `FERRO_DEVTOOLS=1` or `FERRO_DEVTOOLS_PORT` is set.
+- `GET /app`: returns a secret-free, app-provided JSON snapshot. The native HUD and loopback dashboard render the same snapshot, so application-specific storage, request, and media state is inspectable alongside the generic runtime trace.
+- `MacosCapabilities::network_recorder`: gives background application work a cloneable, thread-safe recorder without letting `AppKit` state leave the main thread. Ferro Sandbox uses it for every Open-Meteo and RainViewer request.
 - `POST /dev/terminate`: asks the macOS runtime to run its normal termination lifecycle and exit. `ferro test ui --launch` uses it after every scenario, then fails if the process does not exit within five seconds.
 - `ferro debug launch [--lldb] [--hud] [--devtools-port <port>]`: builds and launches under DevTools or `lldb`.
 - `ferro debug attach --pid <pid> [--backtrace]`: attaches `lldb` or captures all-thread backtraces.
@@ -62,7 +64,7 @@ Ferro includes an integrated developer toolchain across `ferro-devtools`, `ferro
 
 ### Native macOS smoke coverage
 
-The Project Notebook sample is the maintained live-AppKit automation fixture. It
+The Ferro Sandbox sample (`examples/project-notebook`) is the maintained live-AppKit automation fixture. It
 creates a note, finds the native title editor by its accessibility identifier,
 edits it, and verifies the resulting UI value:
 
@@ -72,4 +74,5 @@ cargo run -p ferro -- test ui --project examples/project-notebook --launch \
 ```
 
 This scenario runs in macOS CI and exercises the loopback DevTools endpoint,
-the main-thread AppKit inspector, and the Project Notebook's native controls.
+the main-thread AppKit inspector, and Ferro Sandbox's native controls. Its `/app` snapshot also
+keeps the LiliaDB, weather, and visualizer surfaces observable to DevTools.

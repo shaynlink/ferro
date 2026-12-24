@@ -1,7 +1,13 @@
-# Project Notebook
+# Ferro Sandbox
 
-`Project Notebook` is Ferro's end-to-end macOS integration example. It keeps portable state in
-`crates/project-notebook-core` and owns native AppKit rendering in `apps/project-notebook-macos`.
+`Ferro Sandbox` is Ferro's end-to-end macOS integration app. It intentionally exercises several
+real framework surfaces in one native application: local LiliaDB storage, asynchronous HTTP and
+cache handling, native AppKit controls, Metal rendering, ScreenCaptureKit audio capture, and
+DevTools-driven UI automation.
+
+The public application is called **Ferro Sandbox**. The `project-notebook` directory and crate
+names remain temporarily to keep the existing CLI paths and Rust package names stable while the
+example evolves.
 
 Run it from this repository on macOS:
 
@@ -9,8 +15,17 @@ Run it from this repository on macOS:
 cargo run -p ferro -- run --project examples/project-notebook
 ```
 
-Choose a folder with `Cmd+O`; the example creates `.ferro-notebook/data.lilia` below it. The
-example is intentionally native: no shared widget tree is involved.
+Choose a folder with `Cmd+O`; the Sandbox creates `.ferro-notebook/data.lilia` below it. The app
+is intentionally native: no shared widget tree is involved.
+
+### DevTools-managed capabilities
+
+With `FERRO_DEVTOOLS=1` (or via `ferro dev`), the loopback DevTools dashboard now exposes a
+secret-free `/app` snapshot for the Sandbox. It reports the attached project and LiliaDB stores,
+note/draft state, weather request/cache state, and visualizer capture/style state. Its reducer
+trace records the concrete Sandbox events and effects, while the network inspector records each
+Open-Meteo and RainViewer request with its total duration, response size, status or transport
+failure. A worker receives only a cloneable recorder, never AppKit state.
 
 ### Native persistence smoke test
 

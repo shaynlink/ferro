@@ -27,6 +27,8 @@ pub struct DevToolsState {
     pub network: NetworkInspector,
     /// Most recently captured UI hierarchy.
     pub ui_tree: Option<UiTree>,
+    /// Application-provided structured diagnostic snapshot.
+    pub app_snapshot: Option<serde_json::Value>,
     /// Count of hot-reload triggers received via `/dev/reload`.
     pub reload_requests: u64,
     /// Count of graceful shutdown requests received via `/dev/terminate`.
@@ -75,6 +77,7 @@ impl DevToolsState {
             profiler: Profiler::new(2000, 1000, 60),
             network: NetworkInspector::new(500),
             ui_tree: None,
+            app_snapshot: None,
             reload_requests: 0,
             terminate_requests: 0,
             pending_actions: Vec::new(),
@@ -230,6 +233,19 @@ fn route_request(
         ("GET", "/state" | "/trace") => {
             let guard = lock_state(state)?;
             ("200 OK", "application/json", guard.debug.to_json_pretty())
+        }
+        ("GET", "/app") => {
+            let guard = lock_state(state)?;
+            (
+                "200 OK",
+                "application/json",
+                guard.app_snapshot.as_ref().map_or_else(
+                    || "{\"app_snapshot\":null}".to_owned(),
+                    |snapshot| {
+                        serde_json::to_string_pretty(snapshot).unwrap_or_else(|_| "{}".to_owned())
+                    },
+                ),
+            )
         }
         ("GET", "/profile" | "/profile/trace.json" | "/profile/flamegraph.svg") => {
             serve_profile_route(path, state)?
@@ -409,6 +425,7 @@ fn render_dashboard_html() -> String {
 <h1>Ferro DevTools Inspector</h1>
 <p><button onclick="refreshAll()">Refresh</button> <button onclick="triggerReload()">Trigger Hot Reload</button></p>
 <div class="grid">
+  <div class="card"><h2>Sandbox State</h2><pre id="app">Loading…</pre></div>
   <div class="card"><h2>System & Hardware Telemetry</h2><pre id="telemetry">Loading…</pre></div>
   <div class="card"><h2>State & Event Trace</h2><pre id="trace">Loading…</pre></div>
   <div class="card"><h2>Profiler Summary</h2><pre id="profile">Loading…</pre></div>
@@ -425,6 +442,7 @@ async function fetchText(path, el) {
   }
 }
 function refreshAll() {
+  fetchText('/app', 'app');
   fetchText('/telemetry', 'telemetry');
   fetchText('/trace', 'trace');
   fetchText('/profile', 'profile');
@@ -501,6 +519,18 @@ mod tests {
         );
         assert!(health.contains("200 OK"));
         assert!(health.contains("\"status\":\"ok\""));
+
+        state.lock().expect("lock").app_snapshot = Some(serde_json::json!({
+            "storage": { "notes": 1 },
+            "weather": { "forecast_cached": true },
+        }));
+        let app = http_get(
+            server.addr(),
+            "GET /app HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
+        assert!(app.contains("200 OK"));
+        assert!(app.contains("\"notes\": 1"));
+        assert!(app.contains("\"forecast_cached\": true"));
 
         let svg = http_get(
             server.addr(),

@@ -1,5 +1,5 @@
 {
-  "name": "project-notebook-native-reopen",
+  "name": "ferro-sandbox-native-reopen",
   "steps": [
     {
       "action": "assert_exists",

@@ -1312,6 +1312,7 @@ dependencies = [
  "objc2-screen-capture-kit",
  "project-notebook-audio",
  "project-notebook-core",
+ "serde_json",
 ]
 
 [[package]]

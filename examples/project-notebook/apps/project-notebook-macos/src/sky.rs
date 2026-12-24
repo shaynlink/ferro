@@ -139,7 +139,7 @@ impl SkyView {
         match ShaderRenderer::new(SHADER, "sky_vertex", "sky_fragment") {
             Ok(renderer) => assert!(ivars.renderer.set(renderer).is_ok(), "renderer is set once"),
             // The page stays usable on its standard background; the reason goes to the log.
-            Err(reason) => eprintln!("Project Notebook: animated sky disabled: {reason}"),
+            Err(reason) => eprintln!("Ferro Sandbox: animated sky disabled: {reason}"),
         }
         // SAFETY: NSView's `init` fully initialises the view once the ivars are set.
         let this: Retained<Self> =

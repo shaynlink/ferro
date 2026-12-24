@@ -1,4 +1,4 @@
-//! Portable state and effects for the Project Notebook integration example.
+//! Portable state and effects for the Ferro Sandbox integration example.
 
 use std::path::PathBuf;
 
@@ -260,7 +260,7 @@ impl ferro_sdk::Application for ProjectNotebook {
     type Effect = Effect;
 
     fn descriptor() -> ferro_sdk::ApplicationDescriptor {
-        ferro_sdk::ApplicationDescriptor::new("Project Notebook", "dev.ferro.project-notebook")
+        ferro_sdk::ApplicationDescriptor::new("Ferro Sandbox", "dev.ferro.sandbox")
     }
 
     fn initial_state() -> Self::State {

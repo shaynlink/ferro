@@ -1,5 +1,5 @@
 {
-  "name": "project-notebook-native-edit",
+  "name": "ferro-sandbox-native-edit",
   "steps": [
     {
       "action": "assert_visible",

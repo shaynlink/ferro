@@ -40,6 +40,7 @@ use objc2_app_kit::{
     NSWindow,
 };
 use objc2_foundation::{MainThreadMarker, NSNotification, NSObject, NSObjectProtocol};
+use serde_json::Value;
 
 use crate::async_bridge::{
     MacosEventQueue, clear_main_flusher, create_event_proxy, register_main_flusher,
@@ -51,7 +52,8 @@ use crate::windows::{WindowEventSink, WindowRegistry};
 
 pub use capabilities::{
     AlertKind, AppearanceMode, CommandId, Confirmation, FileDialogResult, MacosCapabilities,
-    MacosCommand, MacosEventSender, OpenPanelMode, PrivacyPane, validate_external_url,
+    MacosCommand, MacosEventSender, NetworkRecorder, OpenPanelMode, PrivacyPane,
+    validate_external_url,
 };
 
 /// Native surface supplied by a macOS application host.
@@ -141,6 +143,14 @@ pub trait MacosHost<A: Application>: 'static {
 
     /// Optional human-readable state summary for `DevTools` tracing.
     fn describe_state(&self, _state: &A::State) -> Option<String> {
+        None
+    }
+
+    /// Optional structured application snapshot published to `DevTools`.
+    ///
+    /// Keep it free of secrets: it is exposed through the local `/app` endpoint and rendered in
+    /// the native HUD and loopback dashboard.
+    fn devtools_snapshot(&self, _state: &A::State) -> Option<Value> {
         None
     }
 }
@@ -389,10 +399,12 @@ where
             })
         };
         let url = self.devtools_server.as_ref().map(LocalDevToolsServer::url);
+        let app_snapshot = self.host.devtools_snapshot(self.store.state());
         if let Ok(mut guard) = self.devtools.lock() {
             if let Some(tree) = ui_tree {
                 guard.ui_tree = Some(tree);
             }
+            guard.app_snapshot = app_snapshot;
             if let Some(hud) = &self.devtools_hud {
                 hud.refresh(&guard, &mut self.telemetry_collector, url.as_deref());
             }

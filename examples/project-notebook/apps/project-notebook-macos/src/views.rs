@@ -1,4 +1,4 @@
-//! `AppKit` view construction for the Project Notebook window.
+//! `AppKit` view construction for the Ferro Sandbox window.
 //!
 //! The layout follows Apple's Liquid Glass guidance for macOS: system components provide the
 //! glass (floating sidebar, toolbar, split accessories), scroll views run under the toolbar to get the native

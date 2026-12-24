@@ -1,5 +1,5 @@
 {
-  "name": "project-notebook-native-persist",
+  "name": "ferro-sandbox-native-persist",
   "steps": [
     {
       "action": "click",
