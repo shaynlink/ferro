@@ -19,7 +19,10 @@ pub use profiler::{
     FrameSummary, ProfileSpan, ProfileSummary, Profiler, SpanStats, parse_macos_sample_to_folded,
     render_svg_flamegraph, top_hot_frames,
 };
-pub use server::{DevToolsDiscovery, DevToolsState, LocalDevToolsServer, WakeCallback};
+pub use server::{
+    BinaryTransferSnapshot, DevToolsDiscovery, DevToolsState, FileSelectionSnapshot,
+    LocalDevToolsServer, QueuedUiAction, WakeCallback,
+};
 pub use telemetry::{
     CpuTelemetry, DiskIoTelemetry, GpuTelemetry, MemoryTelemetry, NetworkInterfaceTelemetry,
     NetworkUsageTelemetry, NeuralEngineTelemetry, ProcessNetworkUsage, ProcessSample,

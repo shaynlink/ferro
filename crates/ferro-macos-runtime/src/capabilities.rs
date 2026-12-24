@@ -6,7 +6,9 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ferro_devtools::{DevToolsState, NetworkHeader, NetworkTiming, ProfileSummary};
+use ferro_devtools::{
+    BinaryTransferSnapshot, DevToolsState, NetworkHeader, NetworkTiming, ProfileSummary,
+};
 use ferro_sdk::{FerroError, FerroErrorKind, WindowDescriptor, WindowId};
 use ferro_testkit::UiTree;
 use objc2::MainThreadOnly;
@@ -183,6 +185,67 @@ pub struct MacosCapabilities<E> {
     pub(crate) devtools: Arc<Mutex<DevToolsState>>,
 }
 
+/// Thread-safe recorder for application HTTP activity visible in `DevTools`.
+///
+/// Hosts can clone this value into worker threads without moving their `AppKit` capabilities away
+/// from the main thread.
+#[derive(Clone)]
+pub struct NetworkRecorder {
+    devtools: Arc<Mutex<DevToolsState>>,
+}
+
+impl NetworkRecorder {
+    /// Records one completed `GET` request, including its end-to-end duration.
+    pub fn record_get(
+        &self,
+        url: &str,
+        status: Option<u16>,
+        response_bytes: u64,
+        duration: Duration,
+        error: Option<String>,
+    ) {
+        if let Ok(mut guard) = self.devtools.lock() {
+            guard.network.record(
+                "GET",
+                url,
+                status,
+                Vec::new(),
+                Vec::new(),
+                0,
+                response_bytes,
+                NetworkTiming {
+                    total_ms: duration.as_secs_f64() * 1_000.0,
+                    ..NetworkTiming::default()
+                },
+                error,
+            );
+        }
+    }
+
+    /// Records metadata for a buffered response or stream without retaining its contents.
+    pub fn record_binary_transfer(
+        &self,
+        label: &str,
+        media_type: Option<&str>,
+        bytes: u64,
+        chunks: u64,
+        duration: Duration,
+        error: Option<String>,
+    ) {
+        if let Ok(mut guard) = self.devtools.lock() {
+            guard.record_binary_transfer(BinaryTransferSnapshot {
+                label: label.to_owned(),
+                media_type: media_type.map(str::to_owned),
+                bytes,
+                chunks,
+                duration_ms: duration.as_secs_f64() * 1_000.0,
+                succeeded: error.is_none(),
+                error,
+            });
+        }
+    }
+}
+
 impl<E: 'static> MacosCapabilities<E> {
     /// Returns the main-thread capability token for constructing `AppKit` views.
     #[must_use]
@@ -250,6 +313,19 @@ impl<E: 'static> MacosCapabilities<E> {
         } else {
             FileDialogResult::Cancelled
         };
+        if let Ok(mut devtools) = self.devtools.lock() {
+            let mode = match mode {
+                OpenPanelMode::Files { multiple: true } => "files-multiple",
+                OpenPanelMode::Files { multiple: false } => "files",
+                OpenPanelMode::Folder => "folder",
+            };
+            match &result {
+                FileDialogResult::Selected(paths) => {
+                    devtools.record_file_selection(mode, Some(paths));
+                }
+                FileDialogResult::Cancelled => devtools.record_file_selection(mode, None),
+            }
+        }
         self.sender.dispatch(map_result(result));
     }
 
@@ -267,6 +343,14 @@ impl<E: 'static> MacosCapabilities<E> {
         } else {
             FileDialogResult::Cancelled
         };
+        if let Ok(mut devtools) = self.devtools.lock() {
+            match &result {
+                FileDialogResult::Selected(paths) => {
+                    devtools.record_file_selection("save", Some(paths));
+                }
+                FileDialogResult::Cancelled => devtools.record_file_selection("save", None),
+            }
+        }
         self.sender.dispatch(map_result(result));
     }
 
@@ -461,6 +545,14 @@ impl<E: 'static> MacosCapabilities<E> {
             .map(|guard| guard.profiler.summarize())
     }
 
+    /// Returns a cloneable recorder suitable for application worker threads.
+    #[must_use]
+    pub fn network_recorder(&self) -> NetworkRecorder {
+        NetworkRecorder {
+            devtools: Arc::clone(&self.devtools),
+        }
+    }
+
     /// Records an application network transaction in the runtime's `NetworkInspector`.
     #[allow(clippy::too_many_arguments)]
     pub fn record_network_transaction(
@@ -521,7 +613,15 @@ pub fn validate_external_url(url: &str) -> Result<(), FerroError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CommandId, FileDialogResult, MacosCommand, OpenPanelMode, validate_external_url};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use ferro_devtools::{DevToolsState, NetworkFilter};
+
+    use super::{
+        CommandId, FileDialogResult, MacosCommand, NetworkRecorder, OpenPanelMode,
+        validate_external_url,
+    };
 
     #[test]
     fn commands_keep_identity_shortcuts_and_availability() {
@@ -548,5 +648,33 @@ mod tests {
         assert!(validate_external_url("http://example.com").is_err());
         assert!(validate_external_url("http://localhost.evil.com").is_err());
         assert!(validate_external_url("file:///etc/passwd").is_err());
+    }
+
+    #[test]
+    fn worker_safe_network_recorder_publishes_transactions() {
+        let devtools = Arc::new(Mutex::new(DevToolsState::new(
+            "Sandbox",
+            "dev.ferro.sandbox",
+        )));
+        let recorder = NetworkRecorder { devtools };
+
+        recorder.record_get(
+            "https://api.open-meteo.com/v1/forecast",
+            Some(200),
+            512,
+            Duration::from_millis(42),
+            None,
+        );
+
+        let transactions = recorder
+            .devtools
+            .lock()
+            .expect("lock")
+            .network
+            .query(&NetworkFilter::default());
+        assert_eq!(transactions.len(), 1);
+        assert_eq!(transactions[0].status, Some(200));
+        assert_eq!(transactions[0].response_bytes, 512);
+        assert_eq!(transactions[0].timing.total_ms, 42.0);
     }
 }

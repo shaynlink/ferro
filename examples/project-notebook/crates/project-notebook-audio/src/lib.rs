@@ -1,4 +1,4 @@
-//! Portable real-time audio analysis for the Project Notebook visualizer.
+//! Portable real-time audio analysis for the Ferro Sandbox visualizer.
 //!
 //! [`Analyzer`] consumes mono PCM samples as they arrive from any capture backend and keeps an
 //! [`AudioFrame`] describing what is audible right now: a log-frequency spectrum, an oscilloscope

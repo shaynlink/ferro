@@ -37,6 +37,13 @@ jobs:
           test -f "$project/target/ferro/macos/debug/ferro-cli-bundle.app/Contents/MacOS/ferro-cli-bundle-macos"
           cargo run -p ferro -- debug inspect --project "$project"
           cargo run -p ferro -- ci init --project "$project"
+          snapshot_dir="$RUNNER_TEMP/ferro-sandbox-devtools-snapshot"
+          cargo run -p ferro -- test ui --project examples/project-notebook --launch --scenario examples/project-notebook/tests/native-edit.json --snapshot-dir "$snapshot_dir"
+          test -f "$snapshot_dir/ferro-sandbox-native-edit.devtools.json"
+          notebook_root="$(mktemp -d)"
+          FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui --project examples/project-notebook --launch --scenario examples/project-notebook/tests/native-persist.json
+          test -f "$notebook_root/.ferro-notebook/data.lilia"
+          FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui --project examples/project-notebook --launch --scenario examples/project-notebook/tests/native-reopen.json
           cargo run -p xtask -- smoke
       - run: cargo clippy --workspace --exclude ferro-macos --exclude ferro-macos-runtime --all-targets -- -D warnings
         if: runner.os != 'macOS'

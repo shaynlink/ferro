@@ -176,7 +176,7 @@ impl VisualizerCanvas {
         };
         match ShaderRenderer::new(SHADER, "visualizer_vertex", "visualizer_fragment") {
             Ok(renderer) => assert!(ivars.renderer.set(renderer).is_ok(), "renderer is set once"),
-            Err(reason) => eprintln!("Project Notebook: visualizer disabled: {reason}"),
+            Err(reason) => eprintln!("Ferro Sandbox: visualizer disabled: {reason}"),
         }
         // SAFETY: NSView's `init` fully initialises the view once the ivars are set.
         let this: Retained<Self> =

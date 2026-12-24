@@ -1,4 +1,4 @@
-// Live audio visualizer for the Project Notebook.
+// Live audio visualizer for the Ferro Sandbox.
 //
 // One full-screen triangle; the fragment shader draws a nebula and a depth-layered starfield
 // that breathe with the music, then one of three foreground styles driven by the spectrum,

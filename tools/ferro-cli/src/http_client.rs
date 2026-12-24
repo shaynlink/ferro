@@ -83,19 +83,36 @@ pub(crate) fn validate_loopback_base_url(url: &str) -> Result<String, String> {
 }
 
 pub(crate) fn http_get_text(base_url: &str, path: &str) -> Result<String, String> {
-    http_request(base_url, "GET", path, "")
+    http_get_text_with_timeout(base_url, path, Duration::from_secs(7))
+}
+
+/// Reads a loopback `DevTools` endpoint with a caller-selected response timeout.
+pub(crate) fn http_get_text_with_timeout(
+    base_url: &str,
+    path: &str,
+    read_timeout: Duration,
+) -> Result<String, String> {
+    http_request(base_url, "GET", path, "", read_timeout)
 }
 
 pub(crate) fn http_post_json(base_url: &str, path: &str, body: &str) -> Result<String, String> {
-    http_request(base_url, "POST", path, body)
+    http_request(base_url, "POST", path, body, Duration::from_secs(7))
 }
 
-fn http_request(base_url: &str, method: &str, path: &str, body: &str) -> Result<String, String> {
+fn http_request(
+    base_url: &str,
+    method: &str,
+    path: &str,
+    body: &str,
+    read_timeout: Duration,
+) -> Result<String, String> {
     let clean = validate_loopback_base_url(base_url)?;
     let authority = clean.strip_prefix("http://").unwrap_or(&clean);
     let mut stream = TcpStream::connect(authority)
         .map_err(|error| format!("could not connect to DevTools at {clean}: {error}"))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    // `/ui/action` is transactional: it waits for the native main loop to
+    // execute the action and publish a post-action snapshot.
+    let _ = stream.set_read_timeout(Some(read_timeout));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
 
     let request = if method == "POST" {

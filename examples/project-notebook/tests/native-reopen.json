@@ -1,0 +1,27 @@
+{
+  "name": "ferro-sandbox-native-reopen",
+  "steps": [
+    {
+      "action": "assert_exists",
+      "selector": { "text": "Persistent native automation note" }
+    },
+    {
+      "action": "click",
+      "selector": { "text": "Persistent native automation note" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "id": "notebook.editor.title" }
+    },
+    {
+      "action": "assert_text_contains",
+      "selector": { "id": "notebook.editor.title" },
+      "expected": "Persistent native automation note"
+    },
+    {
+      "action": "assert_text_contains",
+      "selector": { "id": "notebook.editor.body" },
+      "expected": "survive a native relaunch"
+    }
+  ]
+}

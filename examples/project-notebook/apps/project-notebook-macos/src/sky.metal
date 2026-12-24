@@ -1,4 +1,4 @@
-// Animated weather sky for the Project Notebook forecast page.
+// Animated weather sky for the Ferro Sandbox forecast page.
 //
 // One full-screen triangle; the fragment shader paints a sky gradient driven by the sun's
 // position, raymarches a slab of volumetric clouds through 3D value noise, and layers rain,
