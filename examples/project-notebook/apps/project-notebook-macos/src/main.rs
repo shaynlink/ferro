@@ -15,7 +15,7 @@ mod visualizer_view;
 mod weather_map;
 mod weather_view;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -67,6 +67,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// Pause before a city search so typing does not send one request per keystroke.
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(300);
 const WINDOW_HEIGHT: f64 = 720.0;
+/// Debug-only project root injected by native UI persistence tests.
+const UI_TEST_PROJECT_ROOT_ENV: &str = "FERRO_UI_TEST_PROJECT_ROOT";
 
 fn no_folder() -> EmptyContent {
     EmptyContent {
@@ -380,6 +382,12 @@ impl MacosHost<ProjectNotebook> for NotebookHost {
     }
 
     fn lifecycle_event(&mut self, lifecycle: Lifecycle) -> Option<Event> {
+        if cfg!(debug_assertions)
+            && lifecycle == Lifecycle::Launched
+            && let Some(root) = std::env::var_os(UI_TEST_PROJECT_ROOT_ENV)
+        {
+            return Some(Event::ProjectFolderChosen(Some(PathBuf::from(root))));
+        }
         matches!(lifecycle, Lifecycle::Deactivated | Lifecycle::Terminating)
             .then_some(Event::Autosave)
     }

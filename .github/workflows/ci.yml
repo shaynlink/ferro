@@ -38,6 +38,10 @@ jobs:
           cargo run -p ferro -- debug inspect --project "$project"
           cargo run -p ferro -- ci init --project "$project"
           cargo run -p ferro -- test ui --project examples/project-notebook --launch --scenario examples/project-notebook/tests/native-edit.json
+          notebook_root="$(mktemp -d)"
+          FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui --project examples/project-notebook --launch --scenario examples/project-notebook/tests/native-persist.json
+          test -f "$notebook_root/.ferro-notebook/data.lilia"
+          FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui --project examples/project-notebook --launch --scenario examples/project-notebook/tests/native-reopen.json
           cargo run -p xtask -- smoke
       - run: cargo clippy --workspace --exclude ferro-macos --exclude ferro-macos-runtime --all-targets -- -D warnings
         if: runner.os != 'macOS'

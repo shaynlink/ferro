@@ -1,0 +1,9 @@
+{
+  "name": "project-notebook-native-reopen",
+  "steps": [
+    {
+      "action": "assert_exists",
+      "selector": { "text": "Persistent native automation note" }
+    }
+  ]
+}

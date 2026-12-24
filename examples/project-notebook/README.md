@@ -12,6 +12,24 @@ cargo run -p ferro -- run --project examples/project-notebook
 Choose a folder with `Cmd+O`; the example creates `.ferro-notebook/data.lilia` below it. The
 example is intentionally native: no shared widget tree is involved.
 
+### Native persistence smoke test
+
+The macOS CI runs the note creation, edit, save, and relaunch path against a
+fresh temporary folder. To reproduce it locally in a debug build:
+
+```sh
+notebook_root="$(mktemp -d)"
+FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui \
+  --project examples/project-notebook --launch \
+  --scenario examples/project-notebook/tests/native-persist.json
+FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui \
+  --project examples/project-notebook --launch \
+  --scenario examples/project-notebook/tests/native-reopen.json
+```
+
+`FERRO_UI_TEST_PROJECT_ROOT` is read only in debug builds and bypasses the folder
+picker for this automation path; normal app launches continue to use `Cmd+O`.
+
 The window follows Apple's Liquid Glass guidance and relies on native AppKit components for it:
 
 - a three-column `NSSplitViewController` whose sidebar floats on system glass, with the attached

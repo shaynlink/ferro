@@ -5,8 +5,8 @@ use ferro_testkit::{UiAction, UiNode, UiRect, UiRole, UiSelector, UiTree};
 use objc2::Message;
 use objc2_app_kit::{
     NSAccessibility, NSApplication, NSButton, NSControl, NSControlTextDidChangeNotification,
-    NSMenu, NSMenuItem, NSScrollView, NSTextDidChangeNotification, NSTextField, NSTextView, NSView,
-    NSWindow,
+    NSMenu, NSMenuItem, NSScrollView, NSTableView, NSTextDidChangeNotification, NSTextField,
+    NSTextView, NSView, NSWindow,
 };
 use objc2_foundation::{MainThreadMarker, NSNotificationCenter, NSSize, NSString};
 
@@ -125,6 +125,15 @@ fn capture_view_node(view: &NSView, parent_visible: bool) -> UiNode {
         if !text.is_empty() {
             node.value = Some(text);
         }
+    }
+
+    if let Some(table) = view.downcast_ref::<NSTableView>() {
+        for row in 0..table.numberOfRows().max(0) {
+            if let Some(cell) = table.viewAtColumn_row_makeIfNecessary(0, row, true) {
+                node.children.push(capture_view_node(&cell, visible));
+            }
+        }
+        return node;
     }
 
     for subview in view.subviews() {

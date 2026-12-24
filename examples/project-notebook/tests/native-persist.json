@@ -1,0 +1,28 @@
+{
+  "name": "project-notebook-native-persist",
+  "steps": [
+    {
+      "action": "click",
+      "selector": { "text": "New Note" }
+    },
+    {
+      "action": "set_text",
+      "selector": { "id": "notebook.editor.title" },
+      "text": "Persistent native automation note"
+    },
+    {
+      "action": "set_text",
+      "selector": { "id": "notebook.editor.body" },
+      "text": "This note must survive a native relaunch."
+    },
+    {
+      "action": "click",
+      "selector": { "text": "Save" }
+    },
+    {
+      "action": "assert_text_contains",
+      "selector": { "id": "notebook.editor.title" },
+      "expected": "Persistent native automation note"
+    }
+  ]
+}
