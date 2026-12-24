@@ -57,3 +57,17 @@ Ferro includes an integrated developer toolchain across `ferro-devtools`, `ferro
 - `ferro test ui [--tree tree.json | --launch] [--scenario s.json] [--strict-a11y] [--screenshot-dir dir] [--junit out.xml]`: runs offline or live macOS UI automation & accessibility audits.
 - `ferro ci check [--github-annotations] [--summary-file md] [--json]` & `ferro ci init`: runs manifest, `fmt`, `clippy`, `test`, and bundle checks or generates `.github/workflows/ferro-ci.yml`.
 - `cargo run -p xtask -- ci|check|smoke|audit`: repository-wide CI, doc, policy audit, and smoke automation.
+
+### Native macOS smoke coverage
+
+The Project Notebook sample is the maintained live-AppKit automation fixture. It
+creates a note, finds the native title editor by its accessibility identifier,
+edits it, and verifies the resulting UI value:
+
+```sh
+cargo run -p ferro -- test ui --project examples/project-notebook --launch \
+  --scenario examples/project-notebook/tests/native-edit.json
+```
+
+This scenario runs in macOS CI and exercises the loopback DevTools endpoint,
+the main-thread AppKit inspector, and the Project Notebook's native controls.
