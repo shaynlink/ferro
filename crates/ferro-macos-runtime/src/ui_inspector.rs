@@ -4,10 +4,10 @@ use ferro_sdk::WindowId;
 use ferro_testkit::{UiAction, UiNode, UiRect, UiRole, UiSelector, UiTree};
 use objc2::Message;
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSControl, NSControlTextDidChangeNotification, NSScrollView,
-    NSTextField, NSTextView, NSView, NSWindow,
+    NSAccessibility, NSApplication, NSButton, NSControl, NSControlTextDidChangeNotification,
+    NSMenu, NSMenuItem, NSScrollView, NSTextField, NSTextView, NSView, NSWindow,
 };
-use objc2_foundation::{NSNotificationCenter, NSSize, NSString};
+use objc2_foundation::{MainThreadMarker, NSNotificationCenter, NSSize, NSString};
 
 /// Captures a live [`UiTree`] snapshot by walking `window` and its `AppKit` subviews.
 #[must_use]
@@ -32,12 +32,46 @@ pub fn capture_ui_tree(app_name: &str, window_id: &WindowId, window: &NSWindow) 
     if let Some(content) = window.contentView() {
         root.children.push(capture_view_node(&content, true));
     }
+    if let Some(main_thread) = MainThreadMarker::new()
+        && let Some(menu) = NSApplication::sharedApplication(main_thread).mainMenu()
+    {
+        root.children.push(capture_menu_node(&menu, "menu"));
+    }
 
     UiTree {
         app_name: app_name.to_owned(),
         window_id: window_id.as_str().to_owned(),
         root,
     }
+}
+
+fn capture_menu_node(menu: &NSMenu, id: &str) -> UiNode {
+    let mut node = UiNode::new("NSMenu", UiRole::View, UiRect::default())
+        .with_id(id)
+        .with_title(menu.title().to_string());
+    for (index, item) in menu.itemArray().iter().enumerate() {
+        let item_id = format!("{id}.{index}");
+        let title = item.title().to_string();
+        let role = if title.is_empty() {
+            UiRole::View
+        } else {
+            UiRole::MenuItem
+        };
+        let mut item_node = UiNode::new("NSMenuItem", role, UiRect::default())
+            .with_id(&item_id)
+            .with_enabled(item.isEnabled())
+            .with_visible(!item.isHiddenOrHasHiddenAncestor());
+        if !title.is_empty() {
+            item_node.title = Some(title);
+        }
+        if let Some(submenu) = item.submenu() {
+            item_node
+                .children
+                .push(capture_menu_node(&submenu, &item_id));
+        }
+        node.children.push(item_node);
+    }
+    node
 }
 
 fn capture_view_node(view: &NSView, parent_visible: bool) -> UiNode {
@@ -141,17 +175,18 @@ pub fn execute_ui_action(
             let content = window
                 .contentView()
                 .ok_or_else(|| "window has no content view".to_owned())?;
-            let target = find_matching_view(&content, selector)
-                .ok_or_else(|| format!("UI element matching {selector:?} not found"))?;
-            let control = target
-                .downcast_ref::<NSControl>()
-                .ok_or_else(|| "matched view is not an NSControl".to_owned())?;
-            if !control.isEnabled() {
-                return Err("matched control is disabled".to_owned());
+            if let Some(target) = find_matching_view(&content, selector) {
+                let control = target
+                    .downcast_ref::<NSControl>()
+                    .ok_or_else(|| "matched view is not an NSControl".to_owned())?;
+                if !control.isEnabled() {
+                    return Err("matched control is disabled".to_owned());
+                }
+                // SAFETY: Invoked on AppKit's main thread on a valid enabled NSControl.
+                unsafe { control.performClick(None) };
+                return Ok("clicked view".to_owned());
             }
-            // SAFETY: Invoked on AppKit's main thread on a valid enabled NSControl.
-            unsafe { control.performClick(None) };
-            Ok("clicked".to_owned())
+            execute_menu_click(selector)
         }
         UiAction::SetText { selector, text } => {
             let content = window
@@ -206,6 +241,54 @@ pub fn execute_ui_action(
             }
         }
     }
+}
+
+fn execute_menu_click(selector: &UiSelector) -> Result<String, String> {
+    let main_thread = MainThreadMarker::new()
+        .ok_or_else(|| "menu automation requires the AppKit main thread".to_owned())?;
+    let application = NSApplication::sharedApplication(main_thread);
+    let menu = application
+        .mainMenu()
+        .ok_or_else(|| "application has no main menu".to_owned())?;
+    let item = find_matching_menu_item(&menu, "menu", selector)
+        .ok_or_else(|| format!("UI element matching {selector:?} not found"))?;
+    if !item.isEnabled() || item.isHiddenOrHasHiddenAncestor() {
+        return Err("matched menu item is disabled or hidden".to_owned());
+    }
+    let action = item
+        .action()
+        .ok_or_else(|| "matched menu item has no action".to_owned())?;
+    let target = item.target();
+    // SAFETY: the action and target are supplied by AppKit's live menu item and the item is
+    // passed as the standard sender, exactly as a user selecting that menu command would do.
+    if unsafe { application.sendAction_to_from(action, target.as_deref(), Some(&item)) } {
+        Ok("clicked menu item".to_owned())
+    } else {
+        Err("AppKit did not dispatch the menu action".to_owned())
+    }
+}
+
+fn find_matching_menu_item(
+    menu: &NSMenu,
+    menu_id: &str,
+    selector: &UiSelector,
+) -> Option<objc2::rc::Retained<NSMenuItem>> {
+    for (index, item) in menu.itemArray().iter().enumerate() {
+        let id = format!("{menu_id}.{index}");
+        let matches = match selector {
+            UiSelector::Id(expected) => *expected == id,
+            UiSelector::Text(needle) => item.title().to_string().contains(needle),
+        };
+        if matches {
+            return Some(item.retain());
+        }
+        if let Some(submenu) = item.submenu()
+            && let Some(found) = find_matching_menu_item(&submenu, &id, selector)
+        {
+            return Some(found);
+        }
+    }
+    None
 }
 
 fn find_matching_view(view: &NSView, selector: &UiSelector) -> Option<objc2::rc::Retained<NSView>> {

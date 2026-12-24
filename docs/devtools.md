@@ -52,7 +52,7 @@ Ferro includes an integrated developer toolchain across `ferro-devtools`, `ferro
 
 - `ferro-testkit::TestApp`: deterministic headless reducer/lifecycle driver with time-travel assertions.
 - `ferro-testkit::UiTree`, `UiAction`, `AutomationScenario`, `AutomationReport`: UI hierarchy representation, accessibility auditor (`missing-label`, `duplicate-id`, `zero-frame`, `small-hit-target`), and JUnit XML reporting.
-- `ferro-macos-runtime::ui_inspector`: walks live `NSWindow` / `NSView` / `NSControl` hierarchies and executes `Click`, `SetText`, `ResizeWindow`, and assertions on the AppKit main thread.
+- `ferro-macos-runtime::ui_inspector`: walks live `NSWindow` / `NSView` / `NSControl` hierarchies and the app menu bar. It executes view and menu `Click`, `SetText`, `ResizeWindow`, and assertions on the AppKit main thread.
 - `POST /ui/action`: an action transaction. It completes only after the macOS runtime has drained work triggered by the action and captured its post-action `UiTree`; the response body is that confirmed snapshot. Live runners therefore do not rely on fixed action delays.
 - `ferro test unit [--nextest] [--junit out.xml]`: runs Cargo tests or `cargo-nextest`.
 - `ferro test ui [--tree tree.json | --launch] [--scenario s.json] [--strict-a11y] [--screenshot-dir dir] [--junit out.xml]`: runs offline or live macOS UI automation & accessibility audits.

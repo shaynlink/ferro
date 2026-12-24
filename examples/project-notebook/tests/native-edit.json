@@ -2,6 +2,10 @@
   "name": "project-notebook-native-edit",
   "steps": [
     {
+      "action": "assert_visible",
+      "selector": { "text": "New Note" }
+    },
+    {
       "action": "click",
       "selector": { "text": "New Note" }
     },
