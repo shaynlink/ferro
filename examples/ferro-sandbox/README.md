@@ -76,6 +76,10 @@ builds always show the real `NSOpenPanel`.
 a deterministic city response through the normal weather request, reducer and `DevTools` binary
 transfer path. It does not call an external service.
 
+`native-visualizer-capture.json` uses `FERRO_UI_TEST_AUDIO_CAPTURE=1` in debug builds to confirm
+the visualizer's capture lifecycle reaches `Running`. It does not open a `ScreenCaptureKit` stream
+or bypass the permission required by a normal app launch.
+
 The window follows Apple's Liquid Glass guidance and relies on native AppKit components for it:
 
 - a three-column `NSSplitViewController` whose sidebar floats on system glass, with the attached

@@ -83,3 +83,6 @@ It also runs `native-file-selection.json` with a debug-only deterministic `NSOpe
 verifying that the DevTools snapshot records the confirmed folder selection by basename only.
 `native-weather-transfer.json` uses a debug-only weather transport fixture to verify the native
 search UI and `weather.geocoding` binary-transfer metadata without an external network dependency.
+`native-visualizer-capture.json` similarly verifies the visualizer capture lifecycle with a
+debug-only successful outcome; it deliberately does not simulate or bypass ScreenCaptureKit
+permission.

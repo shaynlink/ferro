@@ -61,6 +61,8 @@ jobs:
           grep -F '"label": "weather.geocoding"' "$snapshot_dir/ferro-sandbox-native-weather-transfer.devtools.json"
           grep -F '"media_type": "application/json"' "$snapshot_dir/ferro-sandbox-native-weather-transfer.devtools.json"
           grep -F '"succeeded": true' "$snapshot_dir/ferro-sandbox-native-weather-transfer.devtools.json"
+          FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" FERRO_UI_TEST_AUDIO_CAPTURE=1 cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-visualizer-capture.json --snapshot-dir "$snapshot_dir"
+          grep -F '"capture_status": "Running"' "$snapshot_dir/ferro-sandbox-native-visualizer-capture.devtools.json"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-persist.json
           test -d "$sandbox_root/.ferro-notebook/data.lilia"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-reopen.json

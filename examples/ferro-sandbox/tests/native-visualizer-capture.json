@@ -1,0 +1,17 @@
+{
+  "name": "ferro-sandbox-native-visualizer-capture",
+  "steps": [
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.visualizer" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "id": "sandbox.visualizer" }
+    },
+    {
+      "action": "audit_accessibility",
+      "strict": false
+    }
+  ]
+}
