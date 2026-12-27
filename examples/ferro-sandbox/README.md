@@ -75,6 +75,9 @@ builds always show the real `NSOpenPanel`.
 `native-weather-transfer.json` uses `FERRO_UI_TEST_WEATHER_FIXTURE=1` in debug builds to deliver
 a deterministic city response through the normal weather request, reducer and `DevTools` binary
 transfer path. It does not call an external service.
+`native-weather-forecast-failure.json` uses
+`FERRO_UI_TEST_WEATHER_FIXTURE=forecast-failure` to return the same deterministic city, then fail
+its forecast request. It verifies the native recovery screen and failed network-transfer metadata.
 
 `native-visualizer-capture.json` uses `FERRO_UI_TEST_AUDIO_CAPTURE=1` in debug builds to confirm
 the visualizer's capture lifecycle reaches `Running`. It does not open a `ScreenCaptureKit` stream

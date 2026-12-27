@@ -559,7 +559,9 @@ struct Fetcher {
 }
 
 #[cfg(debug_assertions)]
-struct WeatherFixtureTransport;
+struct WeatherFixtureTransport {
+    forecast_failure: bool,
+}
 
 #[cfg(debug_assertions)]
 impl HttpTransport for WeatherFixtureTransport {
@@ -580,10 +582,28 @@ impl HttpTransport for WeatherFixtureTransport {
                 .to_vec(),
             });
         }
+        if self.forecast_failure && request.url.contains("api.open-meteo.com") {
+            return Err(FerroError::new(
+                FerroErrorKind::Service,
+                "fixture forecast unavailable",
+            ));
+        }
         Err(FerroError::new(
             FerroErrorKind::Service,
             format!("unexpected weather fixture request: {}", request.url),
         ))
+    }
+}
+
+#[cfg(debug_assertions)]
+impl WeatherFixtureTransport {
+    fn from_environment() -> Self {
+        Self {
+            forecast_failure: std::env::var(UI_TEST_WEATHER_FIXTURE_ENV)
+                .ok()
+                .as_deref()
+                == Some("forecast-failure"),
+        }
     }
 }
 
@@ -792,7 +812,7 @@ impl NotebookHost {
             #[cfg(debug_assertions)]
             {
                 if weather_fixture_enabled() {
-                    Arc::new(WeatherFixtureTransport)
+                    Arc::new(WeatherFixtureTransport::from_environment())
                 } else {
                     Arc::new(
                         ReqwestTransport::new(REQUEST_TIMEOUT).map_err(|error| error.to_string())?,
