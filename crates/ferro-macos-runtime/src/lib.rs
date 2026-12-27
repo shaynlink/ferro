@@ -23,7 +23,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use dispatch2::DispatchQueue;
-use ferro_devtools::{DevToolsDiscovery, DevToolsState, LocalDevToolsServer, TelemetryCollector};
+use ferro_devtools::{
+    DevToolsDiscovery, DevToolsState, LocalDevToolsServer, TelemetryCollector, WakeCallback,
+};
 use ferro_sdk::{
     AppEventProxy, Application, FerroError, FerroErrorKind, Lifecycle, MenuSection,
     WindowDescriptor, WindowId, WindowLifecycle,
@@ -38,10 +40,10 @@ use objc2_app_kit::{
     NSWindow,
 };
 use objc2_foundation::{MainThreadMarker, NSNotification, NSObject, NSObjectProtocol};
+use serde_json::Value;
 
 use crate::async_bridge::{
-    MacosEventQueue, clear_main_flusher, create_event_proxy, invoke_main_flusher,
-    register_main_flusher,
+    MacosEventQueue, clear_main_flusher, create_event_proxy, register_main_flusher,
 };
 use crate::capabilities::WindowController;
 use crate::devtools_hud::{DEVTOOLS_WINDOW_ID, DevToolsHud};
@@ -50,7 +52,8 @@ use crate::windows::{WindowEventSink, WindowRegistry};
 
 pub use capabilities::{
     AlertKind, AppearanceMode, CommandId, Confirmation, FileDialogResult, MacosCapabilities,
-    MacosCommand, MacosEventSender, OpenPanelMode, PrivacyPane, validate_external_url,
+    MacosCommand, MacosEventSender, NetworkRecorder, OpenPanelMode, PrivacyPane,
+    validate_external_url,
 };
 
 /// Native surface supplied by a macOS application host.
@@ -142,6 +145,14 @@ pub trait MacosHost<A: Application>: 'static {
     fn describe_state(&self, _state: &A::State) -> Option<String> {
         None
     }
+
+    /// Optional structured application snapshot published to `DevTools`.
+    ///
+    /// Keep it free of secrets: it is exposed through the local `/app` endpoint and rendered in
+    /// the native HUD and loopback dashboard.
+    fn devtools_snapshot(&self, _state: &A::State) -> Option<Value> {
+        None
+    }
 }
 
 trait RuntimeDriver {
@@ -176,6 +187,11 @@ enum InternalMsg<E> {
     Window(WindowLifecycle),
 }
 
+enum PendingCommand {
+    App(usize),
+    Dev(isize),
+}
+
 struct Driver<A: Application, H: MacosHost<A>> {
     store: Store<A>,
     host: H,
@@ -186,6 +202,7 @@ struct Driver<A: Application, H: MacosHost<A>> {
     proxy: AppEventProxy<A::Event>,
     async_queue: Arc<MacosEventQueue<A::Event>>,
     pending_events: Rc<RefCell<Vec<Box<dyn Any>>>>,
+    pending_commands: Rc<RefCell<Vec<PendingCommand>>>,
     command_events: Vec<A::Event>,
     router: Option<Retained<CommandRouter>>,
     active_menu: Option<Retained<NSMenu>>,
@@ -193,8 +210,10 @@ struct Driver<A: Application, H: MacosHost<A>> {
     devtools_server: Option<LocalDevToolsServer>,
     devtools_discovery_path: Option<PathBuf>,
     devtools_hud: Option<DevToolsHud>,
+    devtools_wake_slot: Arc<Mutex<Option<WakeCallback>>>,
     telemetry_collector: TelemetryCollector,
     seen_reload_requests: u64,
+    seen_terminate_requests: u64,
     devtools_menu_enabled: bool,
 }
 
@@ -380,10 +399,12 @@ where
             })
         };
         let url = self.devtools_server.as_ref().map(LocalDevToolsServer::url);
+        let app_snapshot = self.host.devtools_snapshot(self.store.state());
         if let Ok(mut guard) = self.devtools.lock() {
             if let Some(tree) = ui_tree {
                 guard.ui_tree = Some(tree);
             }
+            guard.app_snapshot = app_snapshot;
             if let Some(hud) = &self.devtools_hud {
                 hud.refresh(&guard, &mut self.telemetry_collector, url.as_deref());
             }
@@ -391,20 +412,33 @@ where
     }
 
     fn flush_pending_events(&mut self) {
+        let mut completed_actions = Vec::new();
+        let mut terminate_after_flush = false;
         loop {
             let queued = std::mem::take(&mut *self.pending_events.borrow_mut());
+            let queued_commands = std::mem::take(&mut *self.pending_commands.borrow_mut());
             let async_events = self.async_queue.drain();
-            let (reload_count, pending_actions) = self.devtools.lock().map_or_else(
-                |_| (self.seen_reload_requests, Vec::new()),
-                |mut guard| {
-                    let actions = std::mem::take(&mut guard.pending_actions);
-                    (guard.reload_requests, actions)
-                },
-            );
+            let (reload_count, terminate_count, pending_actions) =
+                self.devtools.lock().map_or_else(
+                    |_| {
+                        (
+                            self.seen_reload_requests,
+                            self.seen_terminate_requests,
+                            Vec::new(),
+                        )
+                    },
+                    |mut guard| {
+                        let actions = std::mem::take(&mut guard.pending_actions);
+                        (guard.reload_requests, guard.terminate_requests, actions)
+                    },
+                );
             let needs_reload = reload_count > self.seen_reload_requests;
+            let needs_terminate = terminate_count > self.seen_terminate_requests;
             if queued.is_empty()
                 && async_events.is_empty()
+                && queued_commands.is_empty()
                 && !needs_reload
+                && !needs_terminate
                 && pending_actions.is_empty()
             {
                 break;
@@ -415,14 +449,53 @@ where
             for item in async_events {
                 self.dispatch(item);
             }
+            for command in queued_commands {
+                match command {
+                    PendingCommand::App(index) => self.command(index),
+                    PendingCommand::Dev(tag) => self.dev_command(tag),
+                }
+            }
             if needs_reload {
                 self.seen_reload_requests = reload_count;
                 self.perform_hot_reload();
             }
-            for raw_action in pending_actions {
-                self.process_queued_ui_action(&raw_action);
+            if needs_terminate {
+                self.seen_terminate_requests = terminate_count;
+                terminate_after_flush = true;
+            }
+            for pending_action in pending_actions {
+                match self.process_queued_ui_action(pending_action.payload()) {
+                    Ok(()) => completed_actions.push(pending_action),
+                    Err(error) => pending_action.complete(Err(error)),
+                }
             }
         }
+        if !completed_actions.is_empty() {
+            self.sync_ui_snapshot_and_hud();
+            let result = self
+                .devtools
+                .lock()
+                .map_err(|_| "DevTools state lock poisoned".to_owned())
+                .and_then(|guard| {
+                    guard
+                        .ui_tree
+                        .clone()
+                        .ok_or_else(|| "native UI tree is unavailable".to_owned())
+                });
+            for pending_action in completed_actions {
+                pending_action.complete(result.clone());
+            }
+        }
+        if terminate_after_flush {
+            self.terminate_from_devtools();
+        }
+    }
+
+    fn terminate_from_devtools(&mut self) {
+        self.lifecycle(Lifecycle::Terminating);
+        let main_thread =
+            MainThreadMarker::new().expect("Ferro termination runs on the macOS main thread");
+        NSApplication::sharedApplication(main_thread).terminate(None);
     }
 
     fn perform_hot_reload(&mut self) {
@@ -432,25 +505,20 @@ where
         self.sync_ui_snapshot_and_hud();
     }
 
-    fn process_queued_ui_action(&mut self, raw_action: &str) {
-        let Ok(action) = serde_json::from_str::<UiAction>(raw_action) else {
-            return;
-        };
+    fn process_queued_ui_action(&mut self, raw_action: &str) -> Result<(), String> {
+        let action = serde_json::from_str::<UiAction>(raw_action)
+            .map_err(|error| format!("invalid UI action: {error}"))?;
         let target_id = match &action {
             UiAction::ResizeWindow { window_id, .. } => WindowId::new(window_id.as_str()),
             _ => WindowId::main(),
         };
         let registry = self.windows.borrow();
-        if let Some(window) = registry.get(&target_id) {
-            let _ = ui_inspector::execute_ui_action(
-                A::descriptor().name(),
-                &target_id,
-                window,
-                &action,
-            );
-        }
+        let window = registry
+            .get(&target_id)
+            .ok_or_else(|| format!("window `{}` is not open", target_id.as_str()))?;
+        ui_inspector::execute_ui_action(A::descriptor().name(), &target_id, window, &action)?;
         drop(registry);
-        self.sync_ui_snapshot_and_hud();
+        Ok(())
     }
 
     fn toggle_devtools_hud(&mut self, main_thread: MainThreadMarker) {
@@ -483,10 +551,13 @@ where
             return;
         }
         let port = port_override.unwrap_or(0);
-        let wake = Arc::new(|| {
-            DispatchQueue::main().exec_async(|| {
-                invoke_main_flusher();
-            });
+        let wake_slot = Arc::clone(&self.devtools_wake_slot);
+        let wake: WakeCallback = Arc::new(move || {
+            if let Ok(guard) = wake_slot.lock()
+                && let Some(wake) = guard.as_ref()
+            {
+                wake();
+            }
         });
         if let Ok(server) = LocalDevToolsServer::start(port, Arc::clone(&self.devtools), Some(wake))
         {
@@ -563,7 +634,11 @@ where
         }
         self.open_ids.push(descriptor.id);
         let owner = self.owner.upgrade().expect("runtime driver remains alive");
-        self.router = Some(CommandRouter::new(main_thread, owner));
+        self.router = Some(CommandRouter::new(
+            main_thread,
+            owner,
+            Rc::clone(&self.pending_commands),
+        ));
         self.dispatch_lifecycle(Lifecycle::Launched);
 
         if let Ok(state_file) = std::env::var("FERRO_DEV_STATE_FILE")
@@ -715,6 +790,7 @@ impl Delegate {
 
 struct RouterIvars {
     driver: DriverRef,
+    pending_commands: Rc<RefCell<Vec<PendingCommand>>>,
 }
 
 define_class!(
@@ -729,23 +805,41 @@ define_class!(
         #[unsafe(method(performCommand:))]
         fn perform_command(&self, sender: &NSMenuItem) {
             if let Ok(index) = usize::try_from(sender.tag()) {
-                self.ivars().driver.borrow_mut().command(index);
+                if let Ok(mut driver) = self.ivars().driver.try_borrow_mut() {
+                    driver.command(index);
+                } else {
+                    self.ivars()
+                        .pending_commands
+                        .borrow_mut()
+                        .push(PendingCommand::App(index));
+                }
             }
         }
 
         #[unsafe(method(performDevCommand:))]
         fn perform_dev_command(&self, sender: &NSMenuItem) {
-            self.ivars()
-                .driver
-                .borrow_mut()
-                .dev_command(sender.tag());
+            if let Ok(mut driver) = self.ivars().driver.try_borrow_mut() {
+                driver.dev_command(sender.tag());
+            } else {
+                self.ivars()
+                    .pending_commands
+                    .borrow_mut()
+                    .push(PendingCommand::Dev(sender.tag()));
+            }
         }
     }
 );
 
 impl CommandRouter {
-    fn new(main_thread: MainThreadMarker, driver: DriverRef) -> Retained<Self> {
-        let this = Self::alloc(main_thread).set_ivars(RouterIvars { driver });
+    fn new(
+        main_thread: MainThreadMarker,
+        driver: DriverRef,
+        pending_commands: Rc<RefCell<Vec<PendingCommand>>>,
+    ) -> Retained<Self> {
+        let this = Self::alloc(main_thread).set_ivars(RouterIvars {
+            driver,
+            pending_commands,
+        });
         // SAFETY: NSObject's init has its declared Objective-C signature.
         unsafe { msg_send![super(this), init] }
     }
@@ -765,6 +859,8 @@ where
     let main_thread =
         MainThreadMarker::new().expect("a Ferro macOS application must start on the main thread");
     let pending_events = Rc::new(RefCell::new(Vec::<Box<dyn Any>>::new()));
+    let pending_commands = Rc::new(RefCell::new(Vec::new()));
+    let devtools_wake_slot = Arc::new(Mutex::new(None));
     let async_queue = MacosEventQueue::new();
     let proxy = create_event_proxy(&async_queue);
     let descriptor = A::descriptor();
@@ -799,6 +895,7 @@ where
             proxy,
             async_queue: Arc::clone(&async_queue),
             pending_events,
+            pending_commands: Rc::clone(&pending_commands),
             command_events: Vec::new(),
             router: None,
             active_menu: None,
@@ -806,11 +903,32 @@ where
             devtools_server: None,
             devtools_discovery_path: None,
             devtools_hud: None,
+            devtools_wake_slot: Arc::clone(&devtools_wake_slot),
             telemetry_collector: TelemetryCollector::new(),
             seen_reload_requests: 0,
+            seen_terminate_requests: 0,
             devtools_menu_enabled,
         }))
     });
+
+    let weak_driver = Weak::into_raw(Rc::downgrade(&driver)) as usize;
+    let devtools_wake: WakeCallback = Arc::new(move || {
+        DispatchQueue::main().exec_async(move || {
+            // SAFETY: `weak_driver` is an intentionally retained weak reference for the
+            // application lifetime; it is reconstructed but not consumed on each wake.
+            let weak =
+                unsafe { Weak::from_raw(weak_driver as *const RefCell<Box<dyn RuntimeDriver>>) };
+            if let Some(driver) = weak.upgrade()
+                && let Ok(mut guard) = driver.try_borrow_mut()
+            {
+                guard.drain_async();
+            }
+            std::mem::forget(weak);
+        });
+    });
+    if let Ok(mut slot) = devtools_wake_slot.lock() {
+        *slot = Some(devtools_wake);
+    }
 
     let driver_for_async = Rc::downgrade(&driver);
     register_main_flusher(move || {

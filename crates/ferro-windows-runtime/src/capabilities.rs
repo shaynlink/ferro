@@ -19,8 +19,8 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Shell::{
-    FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS,
-    FILEOPENDIALOGOPTIONS, FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog,
+    FILEOPENDIALOGOPTIONS, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_OVERWRITEPROMPT,
+    FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog,
     SIGDN_FILESYSPATH, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -333,8 +333,12 @@ impl<E: 'static> WindowsCapabilities<E> {
     /// Returns [`FerroError`] when the URL scheme is disallowed or the shell refuses it.
     pub fn open_url(&self, url: &str) -> Result<(), FerroError> {
         validate_external_url(url)?;
-        self.shell_execute("open", url, None)
-            .map_err(|_| FerroError::new(FerroErrorKind::Runtime, format!("Windows could not open `{url}`")))
+        self.shell_execute("open", url, None).map_err(|_| {
+            FerroError::new(
+                FerroErrorKind::Runtime,
+                format!("Windows could not open `{url}`"),
+            )
+        })
     }
 
     /// Opens a path in the default application, or reveals it in File Explorer.
@@ -372,7 +376,12 @@ impl<E: 'static> WindowsCapabilities<E> {
         self.shell_execute("open", "explorer.exe", Some(&parameters))
     }
 
-    fn shell_execute(&self, operation: &str, target: &str, parameters: Option<&str>) -> Result<(), FerroError> {
+    fn shell_execute(
+        &self,
+        operation: &str,
+        target: &str,
+        parameters: Option<&str>,
+    ) -> Result<(), FerroError> {
         let operation = HSTRING::from(operation);
         let target = HSTRING::from(target);
         let parameters = parameters.map(HSTRING::from);
@@ -382,9 +391,11 @@ impl<E: 'static> WindowsCapabilities<E> {
                 self.owner(),
                 &operation,
                 &target,
-                parameters.as_ref().map_or(windows::core::PCWSTR::null(), |value| {
-                    windows::core::PCWSTR(value.as_ptr())
-                }),
+                parameters
+                    .as_ref()
+                    .map_or(windows::core::PCWSTR::null(), |value| {
+                        windows::core::PCWSTR(value.as_ptr())
+                    }),
                 windows::core::PCWSTR::null(),
                 SW_SHOWNORMAL,
             )

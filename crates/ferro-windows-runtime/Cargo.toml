@@ -41,3 +41,13 @@ missing_docs = "warn"
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
+# Win32 ABI types use signed handles, pointer-width integers, and packed bitfields. Keep these
+# exceptions isolated to the native adapter; shared Ferro crates remain subject to the defaults.
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+doc_markdown = "allow"
+too_many_arguments = "allow"
+too_many_lines = "allow"
+trivially_copy_pass_by_ref = "allow"
+unnecessary_cast = "allow"

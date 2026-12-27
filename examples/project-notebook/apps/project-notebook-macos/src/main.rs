@@ -1,4 +1,4 @@
-//! Native `AppKit` host for the Project Notebook tutorial.
+//! Native `AppKit` host for the Ferro Sandbox integration example.
 //!
 //! The window follows current macOS conventions: a three-column split view (translucent
 //! sidebar, notes list, editor), a unified toolbar with search, native empty states, and the
@@ -15,14 +15,14 @@ mod visualizer_view;
 mod weather_map;
 mod weather_view;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ferro_contracts::DocumentRepository;
 use ferro_macos_runtime::{
     AlertKind, Confirmation, FileDialogResult, MacosCapabilities, MacosEventSender, MacosHost,
-    OpenPanelMode, PrivacyPane,
+    NetworkRecorder, OpenPanelMode, PrivacyPane,
 };
 use ferro_sdk::{
     AppEventProxy, KeyModifiers, Lifecycle, MenuItem, MenuSection, MenuShortcut, ShortcutKey,
@@ -51,6 +51,7 @@ use project_notebook_core::weather::{
 use project_notebook_core::{
     AppState, Effect, Event, NEW_NOTE_TITLE, Note, ProjectNotebook, Route,
 };
+use serde_json::json;
 
 use crate::controller::{ListMode, ListRow, NotebookController, route_symbol, sidebar_row};
 use crate::views::{
@@ -67,6 +68,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// Pause before a city search so typing does not send one request per keystroke.
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(300);
 const WINDOW_HEIGHT: f64 = 720.0;
+/// Debug-only project root injected by native UI persistence tests.
+const UI_TEST_PROJECT_ROOT_ENV: &str = "FERRO_UI_TEST_PROJECT_ROOT";
 
 fn no_folder() -> EmptyContent {
     EmptyContent {
@@ -148,6 +151,8 @@ struct NotebookHost {
     /// Delivers worker-thread results back to the main thread.
     proxy: Option<AppEventProxy<Event>>,
     transport: Option<Arc<ReqwestTransport>>,
+    /// Cloneable `DevTools` recorder handed to weather worker threads.
+    network: Option<NetworkRecorder>,
     forecast_request: Option<CancellationToken>,
     search_request: Option<CancellationToken>,
     /// System sound capture feeding the visualizer.
@@ -160,7 +165,7 @@ struct NotebookHost {
 
 impl MacosHost<ProjectNotebook> for NotebookHost {
     fn main_window_descriptor(&self) -> WindowDescriptor {
-        WindowDescriptor::new(WindowId::main(), "Project Notebook")
+        WindowDescriptor::new(WindowId::main(), "Ferro Sandbox")
             .size(WINDOW_WIDTH, WINDOW_HEIGHT)
             .min_size(760.0, 460.0)
     }
@@ -380,11 +385,69 @@ impl MacosHost<ProjectNotebook> for NotebookHost {
     }
 
     fn lifecycle_event(&mut self, lifecycle: Lifecycle) -> Option<Event> {
+        if cfg!(debug_assertions)
+            && lifecycle == Lifecycle::Launched
+            && let Some(root) = std::env::var_os(UI_TEST_PROJECT_ROOT_ENV)
+        {
+            return Some(Event::ProjectFolderChosen(Some(PathBuf::from(root))));
+        }
         matches!(lifecycle, Lifecycle::Deactivated | Lifecycle::Terminating)
             .then_some(Event::Autosave)
     }
 
+    fn describe_event(&self, event: &Event) -> Option<String> {
+        Some(format!("sandbox::{event:?}"))
+    }
+
+    fn describe_effect(&self, effect: &Effect) -> Option<String> {
+        Some(format!("sandbox::{effect:?}"))
+    }
+
+    fn describe_state(&self, state: &AppState) -> Option<String> {
+        Some(format!(
+            "sandbox route={} project={} notes={} draft={} dirty={} weather_loading={} capture={:?}",
+            state.route.title(),
+            state.project_root.is_some(),
+            state.notes.len(),
+            state.draft.as_ref().map_or("none", |note| note.id.as_str()),
+            state.is_draft_dirty(),
+            state.weather.loading,
+            state.visualizer.status,
+        ))
+    }
+
+    fn devtools_snapshot(&self, state: &AppState) -> Option<serde_json::Value> {
+        Some(json!({
+            "kind": "ferro-sandbox",
+            "route": state.route.title(),
+            "storage": {
+                "project_attached": state.project_root.is_some(),
+                "note_store_open": self.repository.is_some(),
+                "weather_store_open": self.weather_repository.is_some(),
+                "notes": state.notes.len(),
+                "draft_id": state.draft.as_ref().map(|note| note.id.as_str()),
+                "draft_dirty": state.is_draft_dirty(),
+            },
+            "weather": {
+                "location": state.weather.location.as_ref().map(WeatherLocation::display_name),
+                "loading": state.weather.loading,
+                "forecast_cached": state.weather.forecast.is_some(),
+                "search_query": state.weather.query,
+                "search_pending": state.weather.search_pending,
+                "search_results": state.weather.results.len(),
+                "error": state.weather.error,
+                "search_error": state.weather.search_error,
+            },
+            "visualizer": {
+                "capture_status": format!("{:?}", state.visualizer.status),
+                "style": state.visualizer.style.title(),
+                "sensitivity": state.visualizer.sensitivity,
+            },
+        }))
+    }
+
     fn handle_effect(&mut self, effect: Effect, capabilities: MacosCapabilities<Event>) {
+        self.network = Some(capabilities.network_recorder());
         match effect {
             Effect::ChooseProjectFolder => {
                 capabilities.open(OpenPanelMode::Folder, |result| match result {
@@ -484,22 +547,66 @@ impl MacosHost<ProjectNotebook> for NotebookHost {
 /// Performs HTTPS GETs for one worker job, sharing its transport and cancellation token.
 struct Fetcher {
     transport: Option<Arc<ReqwestTransport>>,
+    network: Option<NetworkRecorder>,
     token: CancellationToken,
     /// Why no transport is available, reported by every request.
     error: String,
 }
 
 impl Fetcher {
-    fn get(&self, url: &str) -> Result<Vec<u8>, String> {
-        let transport = self.transport.as_ref().ok_or_else(|| self.error.clone())?;
-        execute_with_retry(
-            &**transport,
-            &HttpRequest::get(url),
-            RetryPolicy::weather_default(),
-            &self.token,
-        )
-        .map(|response| response.body)
-        .map_err(|error| error.to_string())
+    fn get(&self, label: &str, url: &str) -> Result<Vec<u8>, String> {
+        let started = Instant::now();
+        let result = self
+            .transport
+            .as_ref()
+            .ok_or_else(|| self.error.clone())
+            .and_then(|transport| {
+                execute_with_retry(
+                    &**transport,
+                    &HttpRequest::get(url),
+                    RetryPolicy::weather_default(),
+                    &self.token,
+                )
+                .map_err(|error| error.to_string())
+            });
+
+        match result {
+            Ok(response) => {
+                let response_bytes = u64::try_from(response.body.len()).unwrap_or(u64::MAX);
+                if let Some(network) = &self.network {
+                    network.record_get(
+                        url,
+                        Some(response.status),
+                        response_bytes,
+                        started.elapsed(),
+                        None,
+                    );
+                    network.record_binary_transfer(
+                        label,
+                        Some("application/json"),
+                        response_bytes,
+                        1,
+                        started.elapsed(),
+                        None,
+                    );
+                }
+                Ok(response.body)
+            }
+            Err(error) => {
+                if let Some(network) = &self.network {
+                    network.record_get(url, None, 0, started.elapsed(), Some(error.clone()));
+                    network.record_binary_transfer(
+                        label,
+                        Some("application/json"),
+                        0,
+                        0,
+                        started.elapsed(),
+                        Some(error.clone()),
+                    );
+                }
+                Err(error)
+            }
+        }
     }
 }
 
@@ -530,7 +637,7 @@ impl NotebookHost {
         self.request(Request::Search, SEARCH_DEBOUNCE, move |fetcher| {
             Event::LocationsFound {
                 result: fetcher
-                    .get(&geocoding_url(&query))
+                    .get("weather.geocoding", &geocoding_url(&query))
                     .and_then(|body| decode_locations(&body)),
                 query,
             }
@@ -540,17 +647,17 @@ impl NotebookHost {
     fn fetch_forecast(&mut self, location: WeatherLocation) {
         self.request(Request::Forecast, Duration::ZERO, move |fetcher| {
             let result = fetcher
-                .get(&forecast_url(&location))
+                .get("weather.forecast", &forecast_url(&location))
                 .and_then(|body| decode_forecast(&body, now_ms()))
                 .map(|mut forecast| {
                     // Air quality and radar enrich the page; their failure never hides
                     // the forecast itself.
                     forecast.air_quality = fetcher
-                        .get(&air_quality_url(&location))
+                        .get("weather.air-quality", &air_quality_url(&location))
                         .and_then(|body| decode_air_quality(&body))
                         .ok();
                     forecast.radar = fetcher
-                        .get(RADAR_INDEX_URL)
+                        .get("weather.radar-index", RADAR_INDEX_URL)
                         .and_then(|body| decode_radar(&body))
                         .ok();
                     forecast
@@ -580,6 +687,7 @@ impl NotebookHost {
     where
         F: FnOnce(&Fetcher) -> Event + Send + 'static,
     {
+        let network = self.network.clone();
         let token = CancellationToken::default();
         let previous = match slot {
             Request::Forecast => self.forecast_request.replace(token.clone()),
@@ -593,6 +701,7 @@ impl NotebookHost {
             Err(error) => {
                 let fetcher = Fetcher {
                     transport: None,
+                    network,
                     token,
                     error,
                 };
@@ -610,6 +719,7 @@ impl NotebookHost {
             }
             let fetcher = Fetcher {
                 transport: Some(transport),
+                network,
                 token,
                 error: String::new(),
             };
@@ -744,7 +854,8 @@ fn select_row(table: &objc2_app_kit::NSTableView, row: Option<usize>) {
 }
 
 fn render_window(ui: &Ui, state: &AppState) {
-    ui.window.setTitle(&ns(state.route.title()));
+    ui.window
+        .setTitle(&ns(&format!("Ferro Sandbox — {}", state.route.title())));
     let subtitle = match state.route {
         Route::Weather if state.project_root.is_some() => {
             state.weather.location.as_ref().map_or_else(

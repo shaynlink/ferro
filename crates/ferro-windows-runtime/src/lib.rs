@@ -21,6 +21,13 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use ::windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use ::windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+use ::windows::Win32::System::Threading::GetCurrentThreadId;
+use ::windows::Win32::UI::WindowsAndMessaging::{
+    DispatchMessageW, GetMessageW, HACCEL, HMENU, MSG, PostQuitMessage, PostThreadMessageW,
+    TranslateAcceleratorW, TranslateMessage, WM_APP, WM_QUIT,
+};
 use ferro_devtools::{DevToolsDiscovery, DevToolsState, LocalDevToolsServer, TelemetryCollector};
 use ferro_runtime::{
     EventQueue, MainThreadSender, clear_main_flusher, create_event_proxy, format_devtools_report,
@@ -32,13 +39,6 @@ use ferro_sdk::{
 };
 use ferro_state::Store;
 use ferro_testkit::{UiAction, UiTree};
-use ::windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use ::windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-use ::windows::Win32::System::Threading::GetCurrentThreadId;
-use ::windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetMessageW, HACCEL, HMENU, MSG, PostQuitMessage, PostThreadMessageW,
-    TranslateAcceleratorW, TranslateMessage, WM_APP, WM_QUIT,
-};
 
 use crate::capabilities::WindowController;
 use crate::devtools_hud::{DEVTOOLS_WINDOW_ID, DevToolsHud};
@@ -236,7 +236,9 @@ struct DriverWindowController<A: Application, H: WindowsHost<A>> {
     open_ids: *mut Vec<WindowId>,
 }
 
-impl<A: Application + 'static, H: WindowsHost<A>> WindowController for DriverWindowController<A, H> {
+impl<A: Application + 'static, H: WindowsHost<A>> WindowController
+    for DriverWindowController<A, H>
+{
     fn open_window(&mut self, descriptor: &WindowDescriptor) -> Result<(), FerroError> {
         if self.registry.borrow().get(&descriptor.id).is_some() {
             self.registry.borrow().focus(&descriptor.id);
@@ -305,7 +307,10 @@ impl<A: Application + 'static, H: WindowsHost<A>> WindowController for DriverWin
     }
 
     fn main_hwnd(&self) -> Option<HWND> {
-        self.registry.borrow().get(&WindowId::main()).map(|w| w.hwnd())
+        self.registry
+            .borrow()
+            .get(&WindowId::main())
+            .map(|w| w.hwnd())
     }
 }
 
@@ -412,13 +417,15 @@ where
                 guard.ui_tree = Some(tree);
             }
             if let Some(hud) = &self.devtools_hud {
-                let report = format_devtools_report(&guard, &mut self.telemetry_collector, url.as_deref());
+                let report =
+                    format_devtools_report(&guard, &mut self.telemetry_collector, url.as_deref());
                 hud.set_text(&report);
             }
         }
     }
 
     fn flush_pending_events(&mut self) {
+        let mut completed_actions = Vec::new();
         loop {
             let queued = std::mem::take(&mut *self.pending_events.borrow_mut());
             let async_events = self.async_queue.drain();
@@ -447,8 +454,27 @@ where
                 self.seen_reload_requests = reload_count;
                 self.perform_hot_reload();
             }
-            for raw_action in pending_actions {
-                self.process_queued_ui_action(&raw_action);
+            for pending_action in pending_actions {
+                match self.process_queued_ui_action(pending_action.payload()) {
+                    Ok(()) => completed_actions.push(pending_action),
+                    Err(error) => pending_action.complete(Err(error)),
+                }
+            }
+        }
+        if !completed_actions.is_empty() {
+            self.sync_ui_snapshot_and_hud();
+            let result = self
+                .devtools
+                .lock()
+                .map_err(|_| "DevTools state lock poisoned".to_owned())
+                .and_then(|guard| {
+                    guard
+                        .ui_tree
+                        .clone()
+                        .ok_or_else(|| "native UI tree is unavailable".to_owned())
+                });
+            for pending_action in completed_actions {
+                pending_action.complete(result.clone());
             }
         }
     }
@@ -460,25 +486,20 @@ where
         self.sync_ui_snapshot_and_hud();
     }
 
-    fn process_queued_ui_action(&mut self, raw_action: &str) {
-        let Ok(action) = serde_json::from_str::<UiAction>(raw_action) else {
-            return;
-        };
+    fn process_queued_ui_action(&mut self, raw_action: &str) -> Result<(), String> {
+        let action = serde_json::from_str::<UiAction>(raw_action)
+            .map_err(|error| format!("invalid UI action: {error}"))?;
         let target_id = match &action {
             UiAction::ResizeWindow { window_id, .. } => WindowId::new(window_id.as_str()),
             _ => WindowId::main(),
         };
         let registry = self.windows.borrow();
-        if let Some(window) = registry.get(&target_id) {
-            let _ = ui_inspector::execute_ui_action(
-                A::descriptor().name(),
-                &target_id,
-                &window,
-                &action,
-            );
-        }
+        let window = registry
+            .get(&target_id)
+            .ok_or_else(|| format!("window `{}` is not open", target_id.as_str()))?;
+        ui_inspector::execute_ui_action(A::descriptor().name(), &target_id, &window, &action)?;
         drop(registry);
-        self.sync_ui_snapshot_and_hud();
+        Ok(())
     }
 
     fn toggle_devtools_hud(&mut self) {
@@ -600,7 +621,9 @@ where
         if let Some(accelerators) = self.accelerators.take() {
             // SAFETY: The runtime is shutting down and no window will use this table again.
             unsafe {
-                let _ = ::windows::Win32::UI::WindowsAndMessaging::DestroyAcceleratorTable(accelerators);
+                let _ = ::windows::Win32::UI::WindowsAndMessaging::DestroyAcceleratorTable(
+                    accelerators,
+                );
             }
         }
     }

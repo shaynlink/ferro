@@ -177,7 +177,7 @@ impl WindowRegistry {
 
     pub(crate) fn set_always_on_top(&self, id: &WindowId, always_on_top: bool) {
         // GTK4 has no portable always-on-top request; keep the window managed and unchanged.
-        let _ = (id, always_on_top);
+        let _ = (self, id, always_on_top);
     }
 
     pub(crate) fn set_title(&self, id: &WindowId, title: &str) {
@@ -203,8 +203,9 @@ fn apply_appearance(mode: AppearanceMode) {
         return;
     };
     match mode {
-        AppearanceMode::System => settings.set_gtk_application_prefer_dark_theme(false),
-        AppearanceMode::Light => settings.set_gtk_application_prefer_dark_theme(false),
+        AppearanceMode::System | AppearanceMode::Light => {
+            settings.set_gtk_application_prefer_dark_theme(false);
+        }
         AppearanceMode::Dark => settings.set_gtk_application_prefer_dark_theme(true),
     }
 }

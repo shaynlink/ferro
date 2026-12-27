@@ -214,7 +214,7 @@ fn describe(error: Option<&NSError>) -> String {
         .isEqualToString(unsafe { SCStreamErrorDomain })
         && error.code() == SCStreamErrorCode::UserDeclined.0;
     if declined {
-        "Project Notebook needs permission to record your Mac's sound. Allow it in System Settings, \
+        "Ferro Sandbox needs permission to record your Mac's sound. Allow it in System Settings, \
          under Privacy & Security › Screen & System Audio Recording."
             .to_owned()
     } else {

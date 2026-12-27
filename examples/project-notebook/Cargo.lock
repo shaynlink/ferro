@@ -260,6 +260,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferro-devtools"
+version = "0.1.0"
+dependencies = [
+ "ferro-sdk",
+ "ferro-state",
+ "ferro-testkit",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ferro-domain"
 version = "0.1.0"
 
@@ -268,12 +279,15 @@ name = "ferro-macos-runtime"
 version = "0.1.0"
 dependencies = [
  "dispatch2",
+ "ferro-devtools",
  "ferro-sdk",
  "ferro-state",
+ "ferro-testkit",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-quartz-core",
+ "serde_json",
 ]
 
 [[package]]
@@ -306,6 +320,17 @@ dependencies = [
  "lilia-db",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ferro-testkit"
+version = "0.1.0"
+dependencies = [
+ "ferro-contracts",
+ "ferro-domain",
+ "ferro-sdk",
+ "ferro-state",
+ "serde",
 ]
 
 [[package]]
@@ -1287,6 +1312,7 @@ dependencies = [
  "objc2-screen-capture-kit",
  "project-notebook-audio",
  "project-notebook-core",
+ "serde_json",
 ]
 
 [[package]]

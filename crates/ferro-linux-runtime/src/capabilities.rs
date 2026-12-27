@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use ferro_devtools::{DevToolsState, NetworkHeader, NetworkTiming, ProfileSummary};
 use ferro_runtime::validate_external_url;
 use ferro_sdk::{FerroError, FerroErrorKind, WindowDescriptor, WindowId};
+use gtk::{gdk::prelude::DisplayExt, gio::prelude::FileExt};
 
 /// A stable identifier for a host-defined native command.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -71,38 +72,53 @@ impl<E> LinuxCommand<E> {
 /// Result returned from a native open or save dialog.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FileDialogResult {
+    /// The user dismissed the native panel without choosing a path.
     Cancelled,
+    /// Paths selected through the native panel.
     Selected(Vec<PathBuf>),
 }
 
 /// Configuration for an open-dialog request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OpenPanelMode {
-    Files { multiple: bool },
+    /// Select one or more files.
+    Files {
+        /// Whether the chooser may return more than one path.
+        multiple: bool,
+    },
+    /// Select a directory.
     Folder,
 }
 
 /// Severity used by a native alert.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AlertKind {
+    /// An informational message.
     Information,
+    /// A warning that does not prevent continuation.
     Warning,
+    /// A critical error.
     Critical,
 }
 
 /// Result selected in a confirmation dialog.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Confirmation {
+    /// The user accepted the proposed action.
     Accepted,
+    /// The user cancelled the proposed action.
     Cancelled,
 }
 
 /// System appearance override requested for the application.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum AppearanceMode {
+    /// Follow the system appearance.
     #[default]
     System,
+    /// Prefer a light appearance.
     Light,
+    /// Prefer a dark appearance.
     Dark,
 }
 
@@ -145,7 +161,6 @@ impl<E: 'static> LinuxCapabilities<E> {
     pub fn alert(&self, kind: AlertKind, title: &str, message: &str) {
         use gtk::prelude::*;
         let dialog = gtk::MessageDialog::builder()
-            .transient_for(self.windows.borrow().main_window().as_ref())
             .modal(true)
             .text(title)
             .secondary_text(message)
@@ -156,6 +171,8 @@ impl<E: 'static> LinuxCapabilities<E> {
             })
             .buttons(gtk::ButtonsType::Ok)
             .build();
+        let parent = self.windows.borrow().main_window();
+        dialog.set_transient_for(parent.as_ref());
         dialog.connect_response(|dialog, _| dialog.close());
         dialog.show();
     }
@@ -172,13 +189,14 @@ impl<E: 'static> LinuxCapabilities<E> {
         use gtk::prelude::*;
 
         let dialog = gtk::MessageDialog::builder()
-            .transient_for(self.windows.borrow().main_window().as_ref())
             .modal(true)
             .text(title)
             .secondary_text(message)
             .message_type(gtk::MessageType::Question)
             .buttons(gtk::ButtonsType::None)
             .build();
+        let parent = self.windows.borrow().main_window();
+        dialog.set_transient_for(parent.as_ref());
         dialog.add_button(cancel_label, gtk::ResponseType::Cancel);
         dialog.add_button(accept_label, gtk::ResponseType::Accept);
 
@@ -220,11 +238,13 @@ impl<E: 'static> LinuxCapabilities<E> {
             dialog.set_select_multiple(multiple);
         }
         let sender = self.sender.clone();
+        let map_result = Rc::new(RefCell::new(Some(map_result)));
         dialog.connect_response(move |dialog, response| {
             let result = if response == gtk::ResponseType::Accept {
                 let paths = dialog
                     .files()
-                    .iter()
+                    .iter::<gtk::gio::File>()
+                    .filter_map(Result::ok)
                     .filter_map(|file| file.path())
                     .collect::<Vec<_>>();
                 if paths.is_empty() {
@@ -235,7 +255,9 @@ impl<E: 'static> LinuxCapabilities<E> {
             } else {
                 FileDialogResult::Cancelled
             };
-            sender.dispatch(map_result(result));
+            if let Some(map_result) = map_result.borrow_mut().take() {
+                sender.dispatch(map_result(result));
+            }
         });
         dialog.show();
     }
@@ -256,6 +278,7 @@ impl<E: 'static> LinuxCapabilities<E> {
         );
         dialog.set_current_name(suggested_name);
         let sender = self.sender.clone();
+        let map_result = Rc::new(RefCell::new(Some(map_result)));
         dialog.connect_response(move |dialog, response| {
             let result = if response == gtk::ResponseType::Accept {
                 dialog
@@ -267,12 +290,18 @@ impl<E: 'static> LinuxCapabilities<E> {
             } else {
                 FileDialogResult::Cancelled
             };
-            sender.dispatch(map_result(result));
+            if let Some(map_result) = map_result.borrow_mut().take() {
+                sender.dispatch(map_result(result));
+            }
         });
         dialog.show();
     }
 
     /// Opens a validated URI using the system's default handler.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the URI is unsafe or the system cannot launch its handler.
     pub fn open_url(&self, url: &str) -> Result<(), FerroError> {
         validate_external_url(url)?;
         gtk::gio::AppInfo::launch_default_for_uri(url, None::<&gtk::gio::AppLaunchContext>).map_err(
@@ -285,14 +314,22 @@ impl<E: 'static> LinuxCapabilities<E> {
         )
     }
     /// Opens a path with the default application or file manager.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the path does not exist or its handler cannot launch.
     pub fn open_path(&self, path: &Path, _in_editor: bool) -> Result<(), FerroError> {
-        self.launch_path(path)
+        Self::launch_path(path)
     }
     /// Reveals a path with the system file handler.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the path's parent cannot be opened by the system handler.
     pub fn reveal_in_file_manager(&self, path: &Path) -> Result<(), FerroError> {
-        self.launch_path(path.parent().unwrap_or(path))
+        Self::launch_path(path.parent().unwrap_or(path))
     }
-    fn launch_path(&self, path: &Path) -> Result<(), FerroError> {
+    fn launch_path(path: &Path) -> Result<(), FerroError> {
         if !path.exists() {
             return Err(FerroError::new(
                 FerroErrorKind::Runtime,
@@ -309,6 +346,10 @@ impl<E: 'static> LinuxCapabilities<E> {
             })
     }
     /// Writes UTF-8 text to the GTK clipboard.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when no GTK display is available.
     pub fn clipboard_write(&self, text: &str) -> Result<(), FerroError> {
         let display = gtk::gdk::Display::default()
             .ok_or_else(|| FerroError::new(FerroErrorKind::Runtime, "no GTK display available"))?;
@@ -316,6 +357,10 @@ impl<E: 'static> LinuxCapabilities<E> {
         Ok(())
     }
     /// Opens or focuses a managed window.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the native window cannot be created.
     pub fn open_window(&self, descriptor: &WindowDescriptor) -> Result<(), FerroError> {
         self.windows.borrow_mut().open_window(descriptor)
     }

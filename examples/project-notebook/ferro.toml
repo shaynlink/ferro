@@ -1,8 +1,8 @@
 schema = 2
 
 [app]
-name = "Project Notebook"
-id = "dev.ferro.project-notebook"
+name = "Ferro Sandbox"
+id = "dev.ferro.sandbox"
 targets = ["macos"]
 version = "0.1.0"
 build_number = 1

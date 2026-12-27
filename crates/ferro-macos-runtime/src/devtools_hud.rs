@@ -150,6 +150,11 @@ fn format_hud_report(
         );
     }
 
+    if let Some(snapshot) = &state.app_snapshot {
+        let rendered = serde_json::to_string_pretty(snapshot).unwrap_or_else(|_| "{}".to_owned());
+        let _ = writeln!(report, "\n--- APPLICATION SNAPSHOT ---\n{rendered}");
+    }
+
     let _ = writeln!(report, "\n--- RECENT EVENT TRACE (last 12) ---");
     for entry in entries.iter().rev().take(12) {
         let _ = writeln!(

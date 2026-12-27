@@ -23,8 +23,8 @@ use ferro_runtime::{
     register_main_flusher, short_type_name,
 };
 use ferro_sdk::{
-    AppEventProxy, Application, FerroError, FerroErrorKind, Lifecycle, MenuSection,
-    WindowDescriptor, WindowId, WindowLifecycle,
+    AppEventProxy, Application, FerroError, Lifecycle, MenuSection, WindowDescriptor, WindowId,
+    WindowLifecycle,
 };
 use ferro_state::Store;
 use gtk::prelude::*;
@@ -100,15 +100,15 @@ pub trait LinuxHost<A: Application>: 'static {
     fn restore_dev_snapshot(&mut self, _snapshot: &str) -> Option<A::Event> {
         None
     }
-    /// Optional human-readable event label for DevTools.
+    /// Optional human-readable event label for `DevTools`.
     fn describe_event(&self, _event: &A::Event) -> Option<String> {
         None
     }
-    /// Optional human-readable effect label for DevTools.
+    /// Optional human-readable effect label for `DevTools`.
     fn describe_effect(&self, _effect: &A::Effect) -> Option<String> {
         None
     }
-    /// Optional human-readable state label for DevTools.
+    /// Optional human-readable state label for `DevTools`.
     fn describe_state(&self, _state: &A::State) -> Option<String> {
         None
     }
@@ -130,7 +130,6 @@ trait RuntimeDriver {
 
 enum InternalMsg<E> {
     App(E),
-    Window(WindowLifecycle),
 }
 
 struct DriverWindowSink<E> {
@@ -375,7 +374,7 @@ where
         }
     }
     fn sync_devtools(&mut self) {
-        if let Ok(mut tools) = self.devtools.lock() {
+        if let Ok(tools) = self.devtools.lock() {
             let url = self.devtools_server.as_ref().map(LocalDevToolsServer::url);
             let _ = format_devtools_report(&tools, &mut self.telemetry, url.as_deref());
         }
@@ -401,6 +400,12 @@ where
             if reloads > self.seen_reload_requests {
                 self.seen_reload_requests = reloads;
                 self.perform_hot_reload();
+            }
+            for action in actions {
+                action.complete(Err(
+                    "GTK DevTools UI automation is not implemented yet; the action was not run"
+                        .to_owned(),
+                ));
             }
         }
     }
@@ -428,7 +433,7 @@ where
         if self.devtools_server.is_some() {
             return;
         }
-        let wake = Arc::new(|| ferro_runtime::invoke_main_flusher());
+        let wake = Arc::new(ferro_runtime::invoke_main_flusher);
         if let Ok(server) =
             LocalDevToolsServer::start(port.unwrap_or(0), Arc::clone(&self.devtools), Some(wake))
         {
@@ -533,7 +538,6 @@ where
         if let Ok(event) = event.downcast::<InternalMsg<A::Event>>() {
             match *event {
                 InternalMsg::App(event) => self.dispatch(event),
-                InternalMsg::Window(event) => self.handle_window(event),
             }
         }
     }
@@ -553,7 +557,7 @@ where
         .application_id(A::descriptor().id())
         .build();
     let queue = EventQueue::new(|| {
-        gtk::glib::MainContext::default().invoke(ferro_runtime::invoke_main_flusher)
+        gtk::glib::MainContext::default().invoke(ferro_runtime::invoke_main_flusher);
     });
     let proxy = create_event_proxy(&queue);
     let descriptor = A::descriptor();
