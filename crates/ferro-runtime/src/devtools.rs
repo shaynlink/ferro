@@ -89,7 +89,10 @@ pub fn format_devtools_report(
     clippy::cast_precision_loss,
     reason = "byte counts are scaled to GiB/MiB in f64 for display"
 )]
-fn append_telemetry_section(report: &mut String, telemetry: &ferro_devtools::SystemTelemetrySnapshot) {
+fn append_telemetry_section(
+    report: &mut String,
+    telemetry: &ferro_devtools::SystemTelemetrySnapshot,
+) {
     let mem_used_gb = telemetry.memory.used_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
     let mem_total_gb = telemetry.memory.total_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
     let _ = writeln!(

@@ -7,7 +7,7 @@ use windows::Win32::UI::Controls::BST_CHECKED;
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{
     BM_CLICK, BM_GETCHECK, BS_3STATE, BS_AUTO3STATE, BS_AUTOCHECKBOX, BS_CHECKBOX, BS_TYPEMASK,
-    GWL_STYLE, GW_CHILD, GW_HWNDNEXT, GetClassNameW, GetDlgCtrlID, GetWindow, GetWindowLongPtrW,
+    GW_CHILD, GW_HWNDNEXT, GWL_STYLE, GetClassNameW, GetDlgCtrlID, GetWindow, GetWindowLongPtrW,
     GetWindowRect, GetWindowTextW, IsWindowVisible, SWP_NOZORDER, SendMessageW, SetWindowPos,
     SetWindowTextW,
 };
@@ -42,9 +42,13 @@ pub fn capture_ui_tree(app_name: &str, window_id: &WindowId, window: &NativeWind
 
 fn capture_control(hwnd: HWND) -> UiNode {
     let class_name = class_name(hwnd);
-    let mut node = UiNode::new(class_name.clone(), classify(&class_name, hwnd), window_rect(hwnd))
-        .with_visible(unsafe { IsWindowVisible(hwnd) }.as_bool())
-        .with_enabled(unsafe { IsWindowEnabled(hwnd) }.as_bool());
+    let mut node = UiNode::new(
+        class_name.clone(),
+        classify(&class_name, hwnd),
+        window_rect(hwnd),
+    )
+    .with_visible(unsafe { IsWindowVisible(hwnd) }.as_bool())
+    .with_enabled(unsafe { IsWindowEnabled(hwnd) }.as_bool());
 
     let control_id = unsafe { GetDlgCtrlID(hwnd) };
     if control_id != 0 {
@@ -88,7 +92,8 @@ fn classify(class_name: &str, hwnd: HWND) -> UiRole {
     if class_name.eq_ignore_ascii_case("STATIC") {
         return UiRole::Label;
     }
-    if class_name.eq_ignore_ascii_case("LISTBOX") || class_name.eq_ignore_ascii_case("SYSLISTVIEW32")
+    if class_name.eq_ignore_ascii_case("LISTBOX")
+        || class_name.eq_ignore_ascii_case("SYSLISTVIEW32")
     {
         return UiRole::List;
     }
@@ -186,10 +191,9 @@ pub fn execute_ui_action(
                 name: "inline-action".to_owned(),
                 steps: vec![action.clone()],
             };
-            let report =
-                ferro_testkit::evaluate_scenario_on_tree(&scenario, &mut tree, |_, _| {
-                    Err("unsupported nested mutation".to_owned())
-                });
+            let report = ferro_testkit::evaluate_scenario_on_tree(&scenario, &mut tree, |_, _| {
+                Err("unsupported nested mutation".to_owned())
+            });
             if report.passed {
                 Ok("ok".to_owned())
             } else {

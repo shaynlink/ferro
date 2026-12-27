@@ -240,7 +240,14 @@ fn audit_workspace_policies(root: &Path) -> Result<Vec<String>, String> {
         issues.push("root Cargo.toml must keep `missing_docs = \"warn\"`".to_owned());
     }
 
-    let allowed_unsafe = ["crates/ferro-macos-runtime", "apps/ferro-macos"];
+    // Native target runtimes are the only boundary allowed to opt out of the workspace-wide
+    // unsafe prohibition. Shared SDK, state, services, and tooling crates must remain safe Rust.
+    let allowed_unsafe = [
+        "crates/ferro-linux-runtime",
+        "crates/ferro-macos-runtime",
+        "crates/ferro-windows-runtime",
+        "apps/ferro-macos",
+    ];
     for group in ["crates", "apps", "tools"] {
         let dir = root.join(group);
         let Ok(entries) = fs::read_dir(&dir) else {
@@ -258,7 +265,7 @@ fn audit_workspace_policies(root: &Path) -> Result<Vec<String>, String> {
                 && !allowed_unsafe.contains(&rel.as_str())
             {
                 issues.push(format!(
-                    "{rel} sets `unsafe_code = \"allow\"` outside macOS FFI crates"
+                    "{rel} sets `unsafe_code = \"allow\"` outside native FFI runtime crates"
                 ));
             }
             if !content.contains("[lints]") && !content.contains("[lints.rust]") {

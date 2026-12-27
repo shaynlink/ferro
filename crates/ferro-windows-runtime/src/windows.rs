@@ -6,9 +6,7 @@ use std::ffi::c_void;
 use std::rc::Rc;
 
 use ferro_sdk::{WindowDescriptor, WindowId, WindowLifecycle, WindowStyle};
-use windows::Win32::Foundation::{
-    BOOL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
-};
+use windows::Win32::Foundation::{BOOL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -16,17 +14,16 @@ use windows::Win32::UI::Controls::{BST_CHECKED, BST_UNCHECKED, EM_SETSEL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     BM_CLICK, BM_GETCHECK, BM_SETCHECK, BS_AUTOCHECKBOX, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
-    CW_USEDEFAULT,
-    CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY,
-    GWLP_USERDATA, GetClientRect, GetDlgItem, GetWindowLongPtrW, GetWindowTextW, HICON, HMENU,
-    IDC_ARROW, LoadCursorW, MINMAXINFO, MoveWindow, PostQuitMessage, RegisterClassW,
-    SIZE_MINIMIZED, SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageW,
-    SetForegroundWindow, SetMenu, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATEAPP, WM_CLOSE, WM_COMMAND, WM_COPY, WM_CUT,
-    WM_DESTROY, WM_GETMINMAXINFO, WM_NCCREATE, WM_NCDESTROY, WM_PASTE, WM_SETTINGCHANGE, WM_SIZE,
-    WM_UNDO, WNDCLASSW, WNDCLASS_STYLES, WS_CHILD, WS_EX_CLIENTEDGE, WS_MAXIMIZEBOX,
-    WS_MINIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_SYSMENU, WS_TABSTOP, WS_THICKFRAME, WS_VISIBLE,
-    WS_VSCROLL, HWND_NOTOPMOST, HWND_TOPMOST,
+    CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOVSCROLL, ES_MULTILINE,
+    ES_READONLY, GWLP_USERDATA, GetClientRect, GetDlgItem, GetWindowLongPtrW, GetWindowTextW,
+    HICON, HMENU, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, LoadCursorW, MINMAXINFO, MoveWindow,
+    PostQuitMessage, RegisterClassW, SIZE_MINIMIZED, SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SendMessageW, SetForegroundWindow, SetMenu, SetWindowLongPtrW, SetWindowPos,
+    SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATEAPP, WM_CLOSE,
+    WM_COMMAND, WM_COPY, WM_CUT, WM_DESTROY, WM_GETMINMAXINFO, WM_NCCREATE, WM_NCDESTROY, WM_PASTE,
+    WM_SETTINGCHANGE, WM_SIZE, WM_UNDO, WNDCLASS_STYLES, WNDCLASSW, WS_CHILD, WS_EX_CLIENTEDGE,
+    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_SYSMENU, WS_TABSTOP, WS_THICKFRAME,
+    WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -166,9 +163,7 @@ impl NativeWindow {
     #[must_use]
     pub fn add_text_area(&self, text: &str) -> NativeText {
         let (width, height) = self.client_size();
-        let style = WINDOW_STYLE(
-            (ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32,
-        );
+        let style = WINDOW_STYLE((ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32);
         let hwnd = create_child_ex(
             w!("EDIT"),
             text,
@@ -340,12 +335,7 @@ impl NativeCheckbox {
         let state = if checked { BST_CHECKED } else { BST_UNCHECKED };
         // SAFETY: `BM_SETCHECK` is a documented `BUTTON` control message.
         unsafe {
-            SendMessageW(
-                self.hwnd,
-                BM_SETCHECK,
-                WPARAM(state.0 as usize),
-                LPARAM(0),
-            );
+            SendMessageW(self.hwnd, BM_SETCHECK, WPARAM(state.0 as usize), LPARAM(0));
         }
     }
 }
@@ -534,7 +524,14 @@ fn create_native_window(
     );
     // SAFETY: The window is live and was created on this thread.
     unsafe {
-        let _ = ShowWindow(hwnd, if non_activating { SW_SHOWNOACTIVATE } else { SW_SHOW });
+        let _ = ShowWindow(
+            hwnd,
+            if non_activating {
+                SW_SHOWNOACTIVATE
+            } else {
+                SW_SHOW
+            },
+        );
     }
     NativeWindow::new(hwnd)
 }

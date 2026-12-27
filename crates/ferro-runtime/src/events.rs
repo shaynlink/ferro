@@ -60,9 +60,10 @@ impl<E> EventQueue<E> {
                 "native runtime has terminated",
             ));
         }
-        let mut queue = self.events.lock().map_err(|_| {
-            FerroError::new(FerroErrorKind::Runtime, "event queue lock poisoned")
-        })?;
+        let mut queue = self
+            .events
+            .lock()
+            .map_err(|_| FerroError::new(FerroErrorKind::Runtime, "event queue lock poisoned"))?;
         queue.push_back(event);
         drop(queue);
         if !self.wakeup_scheduled.swap(true, Ordering::AcqRel) {

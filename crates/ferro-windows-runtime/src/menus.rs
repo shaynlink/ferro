@@ -91,12 +91,7 @@ fn add_application_menu(menu: HMENU, app_name: &str) {
             MENU_EXIT_ID,
             &HSTRING::from(format!("Exit {app_name}")),
         );
-        let _ = AppendMenuW(
-            menu,
-            MF_POPUP,
-            submenu.0 as usize,
-            &HSTRING::from(app_name),
-        );
+        let _ = AppendMenuW(menu, MF_POPUP, submenu.0 as usize, &HSTRING::from(app_name));
     }
 }
 
@@ -118,12 +113,7 @@ fn add_devtools_menu(menu: HMENU) {
             MENU_DEV_RELOAD_ID,
             &HSTRING::from("Trigger Hot Reload\tCtrl+Alt+R"),
         );
-        let _ = AppendMenuW(
-            menu,
-            MF_POPUP,
-            submenu.0 as usize,
-            &HSTRING::from("Debug"),
-        );
+        let _ = AppendMenuW(menu, MF_POPUP, submenu.0 as usize, &HSTRING::from("Debug"));
     }
 }
 
@@ -150,12 +140,7 @@ fn add_section<E: Clone>(
                 let label = shortcut_label_for_title(&entry.title, entry.shortcut);
                 // SAFETY: `submenu` is a live menu owned by the runtime.
                 unsafe {
-                    let _ = AppendMenuW(
-                        submenu,
-                        MF_STRING | MF_ENABLED,
-                        id,
-                        &HSTRING::from(label),
-                    );
+                    let _ = AppendMenuW(submenu, MF_STRING | MF_ENABLED, id, &HSTRING::from(label));
                 }
                 if let Some(shortcut) = entry.shortcut {
                     accelerators.push(accelerator(shortcut, id));
@@ -269,7 +254,7 @@ fn virtual_key(key: ShortcutKey) -> u16 {
 
 #[cfg(test)]
 mod tests {
-    use ferro_sdk::{KeyModifiers, MenuShortcut, SpecialKey, ShortcutKey};
+    use ferro_sdk::{KeyModifiers, MenuShortcut, ShortcutKey, SpecialKey};
 
     use super::{shortcut_to_label, virtual_key};
 
