@@ -86,3 +86,5 @@ search UI and `weather.geocoding` binary-transfer metadata without an external n
 `native-visualizer-capture.json` similarly verifies the visualizer capture lifecycle with a
 debug-only successful outcome; it deliberately does not simulate or bypass ScreenCaptureKit
 permission.
+`native-visualizer-capture-failure.json` verifies the visible recovery state after a deterministic
+debug-only capture failure. It does not open System Settings or alter ScreenCaptureKit permission.

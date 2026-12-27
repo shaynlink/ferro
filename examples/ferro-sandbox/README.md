@@ -79,6 +79,9 @@ transfer path. It does not call an external service.
 `native-visualizer-capture.json` uses `FERRO_UI_TEST_AUDIO_CAPTURE=1` in debug builds to confirm
 the visualizer's capture lifecycle reaches `Running`. It does not open a `ScreenCaptureKit` stream
 or bypass the permission required by a normal app launch.
+`native-visualizer-capture-failure.json` uses `FERRO_UI_TEST_AUDIO_CAPTURE=failure` to exercise
+the unavailable-capture recovery screen without opening privacy settings or changing the system
+permission. Both hooks are unavailable from release builds.
 
 The window follows Apple's Liquid Glass guidance and relies on native AppKit components for it:
 

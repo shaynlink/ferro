@@ -15,6 +15,7 @@ mod visualizer_view;
 mod weather_map;
 mod weather_view;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -566,7 +567,7 @@ impl HttpTransport for WeatherFixtureTransport {
         if request.url.contains("geocoding-api.open-meteo.com") {
             return Ok(HttpResponse {
                 status: 200,
-                headers: Default::default(),
+                headers: BTreeMap::default(),
                 body: br#"{
                     "results": [{
                         "name": "Ferro City",

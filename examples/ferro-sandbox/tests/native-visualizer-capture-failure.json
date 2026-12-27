@@ -1,0 +1,22 @@
+{
+  "name": "ferro-sandbox-native-visualizer-capture-failure",
+  "steps": [
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.visualizer" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "text": "Sound Capture Unavailable" }
+    },
+    {
+      "action": "assert_text_contains",
+      "selector": { "text": "Test audio capture failure" },
+      "expected": "Return to Visualizer afterwards" 
+    },
+    {
+      "action": "audit_accessibility",
+      "strict": false
+    }
+  ]
+}

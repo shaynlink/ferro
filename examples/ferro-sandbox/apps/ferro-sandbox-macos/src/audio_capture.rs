@@ -36,8 +36,13 @@ use ferro_sandbox_core::Event;
 const SAMPLE_RATE: u16 = 48_000;
 /// Most buffers a capture delivers at once: one per channel when non-interleaved.
 const MAX_BUFFERS: usize = 8;
-/// Debug-only capture outcome injected by native UI automation.
+/// Debug-only capture outcome injected by native UI automation (`success` or `failure`).
 const UI_TEST_AUDIO_CAPTURE_ENV: &str = "FERRO_UI_TEST_AUDIO_CAPTURE";
+
+enum TestCaptureOutcome {
+    Started,
+    Failed,
+}
 
 /// The latest analysis of the captured sound, shared between the capture queue and the UI.
 pub struct AudioTap {
@@ -316,8 +321,14 @@ impl AudioCapture {
     /// audio stream; the outcome arrives as [`Event::CaptureStarted`] or [`Event::CaptureFailed`].
     pub fn start(&self, proxy: AppEventProxy<Event>) {
         self.tap.reset();
-        if test_capture_enabled() {
-            proxy.send(Event::CaptureStarted).ok();
+        if let Some(outcome) = test_capture_outcome() {
+            let event = match outcome {
+                TestCaptureOutcome::Started => Event::CaptureStarted,
+                TestCaptureOutcome::Failed => {
+                    Event::CaptureFailed("Test audio capture failure".to_owned())
+                }
+            };
+            proxy.send(event).ok();
             return;
         }
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -380,13 +391,17 @@ impl AudioCapture {
 }
 
 #[cfg(debug_assertions)]
-fn test_capture_enabled() -> bool {
-    std::env::var_os(UI_TEST_AUDIO_CAPTURE_ENV).is_some()
+fn test_capture_outcome() -> Option<TestCaptureOutcome> {
+    match std::env::var(UI_TEST_AUDIO_CAPTURE_ENV).ok().as_deref() {
+        Some("failure") => Some(TestCaptureOutcome::Failed),
+        Some(_) => Some(TestCaptureOutcome::Started),
+        None => None,
+    }
 }
 
 #[cfg(not(debug_assertions))]
-const fn test_capture_enabled() -> bool {
-    false
+const fn test_capture_outcome() -> Option<TestCaptureOutcome> {
+    None
 }
 
 /// Builds an audio stream over the main display, excluding this app's own sound.
