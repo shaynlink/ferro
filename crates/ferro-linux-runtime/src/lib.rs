@@ -23,8 +23,8 @@ use ferro_runtime::{
     register_main_flusher, short_type_name,
 };
 use ferro_sdk::{
-    AppEventProxy, Application, FerroError, FerroErrorKind, Lifecycle, MenuSection,
-    WindowDescriptor, WindowId, WindowLifecycle,
+    AppEventProxy, Application, FerroError, Lifecycle, MenuSection, WindowDescriptor, WindowId,
+    WindowLifecycle,
 };
 use ferro_state::Store;
 use gtk::prelude::*;

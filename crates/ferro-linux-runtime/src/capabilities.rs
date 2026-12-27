@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use ferro_devtools::{DevToolsState, NetworkHeader, NetworkTiming, ProfileSummary};
 use ferro_runtime::validate_external_url;
 use ferro_sdk::{FerroError, FerroErrorKind, WindowDescriptor, WindowId};
+use gtk::{gdk::prelude::DisplayExt, gio::prelude::FileExt};
 
 /// A stable identifier for a host-defined native command.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -145,7 +146,6 @@ impl<E: 'static> LinuxCapabilities<E> {
     pub fn alert(&self, kind: AlertKind, title: &str, message: &str) {
         use gtk::prelude::*;
         let dialog = gtk::MessageDialog::builder()
-            .transient_for(self.windows.borrow().main_window().as_ref())
             .modal(true)
             .text(title)
             .secondary_text(message)
@@ -156,6 +156,8 @@ impl<E: 'static> LinuxCapabilities<E> {
             })
             .buttons(gtk::ButtonsType::Ok)
             .build();
+        let parent = self.windows.borrow().main_window();
+        dialog.set_transient_for(parent.as_ref());
         dialog.connect_response(|dialog, _| dialog.close());
         dialog.show();
     }
@@ -172,13 +174,14 @@ impl<E: 'static> LinuxCapabilities<E> {
         use gtk::prelude::*;
 
         let dialog = gtk::MessageDialog::builder()
-            .transient_for(self.windows.borrow().main_window().as_ref())
             .modal(true)
             .text(title)
             .secondary_text(message)
             .message_type(gtk::MessageType::Question)
             .buttons(gtk::ButtonsType::None)
             .build();
+        let parent = self.windows.borrow().main_window();
+        dialog.set_transient_for(parent.as_ref());
         dialog.add_button(cancel_label, gtk::ResponseType::Cancel);
         dialog.add_button(accept_label, gtk::ResponseType::Accept);
 
@@ -220,11 +223,13 @@ impl<E: 'static> LinuxCapabilities<E> {
             dialog.set_select_multiple(multiple);
         }
         let sender = self.sender.clone();
+        let map_result = Rc::new(RefCell::new(Some(map_result)));
         dialog.connect_response(move |dialog, response| {
             let result = if response == gtk::ResponseType::Accept {
                 let paths = dialog
                     .files()
                     .iter()
+                    .filter_map(Result::ok)
                     .filter_map(|file| file.path())
                     .collect::<Vec<_>>();
                 if paths.is_empty() {
@@ -235,7 +240,9 @@ impl<E: 'static> LinuxCapabilities<E> {
             } else {
                 FileDialogResult::Cancelled
             };
-            sender.dispatch(map_result(result));
+            if let Some(map_result) = map_result.borrow_mut().take() {
+                sender.dispatch(map_result(result));
+            }
         });
         dialog.show();
     }
@@ -256,6 +263,7 @@ impl<E: 'static> LinuxCapabilities<E> {
         );
         dialog.set_current_name(suggested_name);
         let sender = self.sender.clone();
+        let map_result = Rc::new(RefCell::new(Some(map_result)));
         dialog.connect_response(move |dialog, response| {
             let result = if response == gtk::ResponseType::Accept {
                 dialog
@@ -267,7 +275,9 @@ impl<E: 'static> LinuxCapabilities<E> {
             } else {
                 FileDialogResult::Cancelled
             };
-            sender.dispatch(map_result(result));
+            if let Some(map_result) = map_result.borrow_mut().take() {
+                sender.dispatch(map_result(result));
+            }
         });
         dialog.show();
     }
