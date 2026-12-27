@@ -48,9 +48,9 @@ jobs:
           test -f "$snapshot_dir/ferro-sandbox-native-pages.step-00.devtools.json"
           test -f "$snapshot_dir/ferro-sandbox-native-pages.step-01.devtools.json"
           test -f "$snapshot_dir/ferro-sandbox-native-pages.step-02.devtools.json"
-          rg '"route": "Project"' "$snapshot_dir/ferro-sandbox-native-pages.step-00.devtools.json"
-          rg '"route": "Weather"' "$snapshot_dir/ferro-sandbox-native-pages.step-01.devtools.json"
-          rg '"route": "Visualizer"' "$snapshot_dir/ferro-sandbox-native-pages.step-02.devtools.json"
+          grep -F '"route": "Project"' "$snapshot_dir/ferro-sandbox-native-pages.step-00.devtools.json"
+          grep -F '"route": "Weather"' "$snapshot_dir/ferro-sandbox-native-pages.step-01.devtools.json"
+          grep -F '"route": "Visualizer"' "$snapshot_dir/ferro-sandbox-native-pages.step-02.devtools.json"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-persist.json
           test -d "$sandbox_root/.ferro-notebook/data.lilia"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-reopen.json
