@@ -18,6 +18,9 @@ jobs:
         os: [macos-latest, ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v5
+      - name: Install GTK development libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes libgtk-4-dev
       - uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: rustfmt, clippy

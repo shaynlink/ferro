@@ -402,6 +402,12 @@ where
                 self.seen_reload_requests = reloads;
                 self.perform_hot_reload();
             }
+            for action in actions {
+                action.complete(Err(
+                    "GTK DevTools UI automation is not implemented yet; the action was not run"
+                        .to_owned(),
+                ));
+            }
         }
     }
     fn perform_hot_reload(&mut self) {
