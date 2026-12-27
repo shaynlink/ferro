@@ -13,7 +13,7 @@ use objc2_map_kit::{
     MKPointAnnotation, MKStandardMapConfiguration, MKStandardMapEmphasisStyle, MKTileOverlay,
     MKTileOverlayRenderer,
 };
-use project_notebook_core::weather::{RadarLayer, WeatherLocation};
+use ferro_sandbox_core::weather::{RadarLayer, WeatherLocation};
 
 /// Area shown around the place: wide enough to see approaching precipitation.
 const SPAN_METRES: f64 = 260_000.0;

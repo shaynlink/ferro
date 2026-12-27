@@ -14,15 +14,15 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor, NSControlSize,
+    NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor, NSControlSize,
     NSFont, NSGlassEffectView, NSImageView, NSLayoutAttribute, NSLayoutGuide, NSLevelIndicator,
     NSLevelIndicatorStyle, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider,
     NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{MainThreadMarker, NSArray};
 use objc2_quartz_core::{CADisplayLink, CALayer};
-use project_notebook_audio::{AudioFrame, BANDS, WAVEFORM};
-use project_notebook_core::visualizer::{
+use ferro_sandbox_audio::{AudioFrame, BANDS, WAVEFORM};
+use ferro_sandbox_core::visualizer::{
     CaptureStatus, SENSITIVITY_RANGE, VisualizerState, VisualizerStyle,
 };
 
@@ -504,6 +504,7 @@ impl VisualizerPage {
         hint.setHidden(true);
 
         let view = NSView::new(mtm);
+        view.setAccessibilityIdentifier(Some(&ns("sandbox.visualizer")));
         fill(&view, &canvas);
         for overlay in [controls.view.as_ref(), hint.as_ref()] {
             constrained(&overlay);

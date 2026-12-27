@@ -12,7 +12,7 @@ use visualizer::{VisualizerState, VisualizerStyle};
 use weather::{Forecast, RestoredWeather, WeatherLocation, WeatherRecord, WeatherState};
 
 /// Shared application entry point.
-pub struct ProjectNotebook;
+pub struct FerroSandbox;
 
 /// Title given to notes created from the native "New Note" command.
 pub const NEW_NOTE_TITLE: &str = "New Note";
@@ -254,7 +254,7 @@ pub enum Effect {
     OpenCaptureSettings,
 }
 
-impl ferro_sdk::Application for ProjectNotebook {
+impl ferro_sdk::Application for FerroSandbox {
     type State = AppState;
     type Event = Event;
     type Effect = Effect;
@@ -578,7 +578,7 @@ mod tests {
     use super::weather::{
         Condition, CurrentConditions, Forecast, RestoredWeather, WeatherLocation, WeatherRecord,
     };
-    use super::{AppState, Effect, Event, Note, ProjectNotebook, Route};
+    use super::{AppState, Effect, Event, Note, FerroSandbox, Route};
 
     fn note(id: &str, title: &str, body: &str) -> Note {
         Note {
@@ -590,9 +590,9 @@ mod tests {
 
     #[test]
     fn cancellation_leaves_project_state_unchanged() {
-        let mut state = ProjectNotebook::initial_state();
+        let mut state = FerroSandbox::initial_state();
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::ProjectFolderChosen(None)),
+            FerroSandbox::reduce(&mut state, Event::ProjectFolderChosen(None)),
             Vec::<Effect>::new()
         );
         assert!(state.project_root.is_none());
@@ -600,27 +600,27 @@ mod tests {
 
     #[test]
     fn selected_folder_loads_notes_and_navigation_is_portable() {
-        let mut state = ProjectNotebook::initial_state();
+        let mut state = FerroSandbox::initial_state();
         let path = std::path::PathBuf::from("/tmp/notebook");
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::ProjectFolderChosen(Some(path.clone()))),
+            FerroSandbox::reduce(&mut state, Event::ProjectFolderChosen(Some(path.clone()))),
             vec![Effect::LoadNotes(path.clone()), Effect::LoadWeather(path)]
         );
-        ProjectNotebook::reduce(&mut state, Event::Navigate(Route::Weather));
+        FerroSandbox::reduce(&mut state, Event::Navigate(Route::Weather));
         assert_eq!(state.route, Route::Weather);
     }
 
     #[test]
     fn draft_changes_remain_pure_until_save_is_requested() {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(&mut state, Event::NewNote);
-        ProjectNotebook::reduce(&mut state, Event::UpdateDraftTitle("Plan".to_owned()));
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(&mut state, Event::NewNote);
+        FerroSandbox::reduce(&mut state, Event::UpdateDraftTitle("Plan".to_owned()));
         assert_eq!(
             state.draft.as_ref().map(|note| note.title.as_str()),
             Some("Plan")
         );
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::SaveDraft),
+            FerroSandbox::reduce(&mut state, Event::SaveDraft),
             Vec::<Effect>::new()
         );
         assert!(state.status.contains("Choose a project folder"));
@@ -628,12 +628,12 @@ mod tests {
 
     #[test]
     fn loaded_notes_advance_identifiers_past_existing_documents() {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(
             &mut state,
             Event::NotesLoaded(Ok(vec![note("note-4", "A", ""), note("note-9", "B", "")])),
         );
-        ProjectNotebook::reduce(&mut state, Event::NewNote);
+        FerroSandbox::reduce(&mut state, Event::NewNote);
         assert_eq!(
             state.draft.as_ref().map(|note| note.id.as_str()),
             Some("note-10")
@@ -642,23 +642,23 @@ mod tests {
 
     #[test]
     fn switching_notes_autosaves_a_dirty_draft() {
-        let mut state = ProjectNotebook::initial_state();
+        let mut state = FerroSandbox::initial_state();
         state.project_root = Some("/tmp/notebook".into());
-        ProjectNotebook::reduce(
+        FerroSandbox::reduce(
             &mut state,
             Event::NotesLoaded(Ok(vec![
                 note("note-1", "First", ""),
                 note("note-2", "Second", ""),
             ])),
         );
-        ProjectNotebook::reduce(&mut state, Event::SelectNote("note-1".to_owned()));
+        FerroSandbox::reduce(&mut state, Event::SelectNote("note-1".to_owned()));
         assert!(!state.is_draft_dirty());
-        ProjectNotebook::reduce(&mut state, Event::UpdateDraftBody("Edited".to_owned()));
+        FerroSandbox::reduce(&mut state, Event::UpdateDraftBody("Edited".to_owned()));
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::SelectNote("note-2".to_owned())),
+            FerroSandbox::reduce(&mut state, Event::SelectNote("note-2".to_owned())),
             vec![Effect::SaveNote(note("note-1", "First", "Edited"))]
         );
-        ProjectNotebook::reduce(
+        FerroSandbox::reduce(
             &mut state,
             Event::NoteSaved(Ok(note("note-1", "First", "Edited"))),
         );
@@ -671,36 +671,36 @@ mod tests {
 
     #[test]
     fn autosave_only_persists_dirty_drafts_in_a_project() {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(&mut state, Event::NewNote);
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(&mut state, Event::NewNote);
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::Autosave),
+            FerroSandbox::reduce(&mut state, Event::Autosave),
             Vec::<Effect>::new()
         );
         state.project_root = Some("/tmp/notebook".into());
         let draft = state.draft.clone().expect("new note creates a draft");
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::Autosave),
+            FerroSandbox::reduce(&mut state, Event::Autosave),
             vec![Effect::SaveNote(draft.clone())]
         );
-        ProjectNotebook::reduce(&mut state, Event::NoteSaved(Ok(draft)));
+        FerroSandbox::reduce(&mut state, Event::NoteSaved(Ok(draft)));
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::Autosave),
+            FerroSandbox::reduce(&mut state, Event::Autosave),
             Vec::<Effect>::new()
         );
     }
 
     #[test]
     fn visible_notes_lists_unsaved_draft_first_and_honours_search() {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(
             &mut state,
             Event::NotesLoaded(Ok(vec![
                 note("note-1", "Groceries", "milk"),
                 note("note-2", "Roadmap", "ship"),
             ])),
         );
-        ProjectNotebook::reduce(&mut state, Event::NewNote);
+        FerroSandbox::reduce(&mut state, Event::NewNote);
         let ids = |state: &super::AppState| {
             state
                 .visible_notes()
@@ -709,23 +709,23 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(ids(&state), ["note-3", "note-2", "note-1"]);
-        ProjectNotebook::reduce(&mut state, Event::Search("MILK".to_owned()));
+        FerroSandbox::reduce(&mut state, Event::Search("MILK".to_owned()));
         assert_eq!(ids(&state), ["note-1"]);
     }
 
     #[test]
     fn deleting_persisted_note_requests_removal_and_selects_neighbour() {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(
             &mut state,
             Event::NotesLoaded(Ok(vec![note("note-1", "A", ""), note("note-2", "B", "")])),
         );
-        ProjectNotebook::reduce(&mut state, Event::SelectNote("note-2".to_owned()));
+        FerroSandbox::reduce(&mut state, Event::SelectNote("note-2".to_owned()));
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::DeleteDraft),
+            FerroSandbox::reduce(&mut state, Event::DeleteDraft),
             vec![Effect::DeleteNote(note("note-2", "B", ""))]
         );
-        ProjectNotebook::reduce(&mut state, Event::NoteDeleted(Ok("note-2".to_owned())));
+        FerroSandbox::reduce(&mut state, Event::NoteDeleted(Ok("note-2".to_owned())));
         assert_eq!(
             state.draft.as_ref().map(|note| note.id.as_str()),
             Some("note-1")
@@ -770,12 +770,12 @@ mod tests {
     }
 
     fn project_in_weather() -> AppState {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(
             &mut state,
             Event::ProjectFolderChosen(Some("/tmp/notebook".into())),
         );
-        ProjectNotebook::reduce(&mut state, Event::Navigate(Route::Weather));
+        FerroSandbox::reduce(&mut state, Event::Navigate(Route::Weather));
         state
     }
 
@@ -783,21 +783,21 @@ mod tests {
     fn city_search_then_choice_follows_location_and_fetches() {
         let mut state = project_in_weather();
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::Search("L".to_owned())),
+            FerroSandbox::reduce(&mut state, Event::Search("L".to_owned())),
             Vec::<Effect>::new()
         );
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::Search(" Lyon ".to_owned())),
+            FerroSandbox::reduce(&mut state, Event::Search(" Lyon ".to_owned())),
             vec![Effect::SearchLocations("Lyon".to_owned())]
         );
-        ProjectNotebook::reduce(
+        FerroSandbox::reduce(
             &mut state,
             Event::LocationsFound {
                 query: "Ly".to_owned(),
                 result: Ok(Vec::new()),
             },
         );
-        ProjectNotebook::reduce(
+        FerroSandbox::reduce(
             &mut state,
             Event::LocationsFound {
                 query: "Lyon".to_owned(),
@@ -805,7 +805,7 @@ mod tests {
             },
         );
         assert_eq!(state.weather.visible_locations(), vec![&lyon()]);
-        let effects = ProjectNotebook::reduce(&mut state, Event::ChooseLocation(0));
+        let effects = FerroSandbox::reduce(&mut state, Event::ChooseLocation(0));
         assert_eq!(
             effects,
             vec![
@@ -827,7 +827,7 @@ mod tests {
             name: "Paris".to_owned(),
             ..lyon()
         };
-        ProjectNotebook::reduce(
+        FerroSandbox::reduce(
             &mut state,
             Event::ForecastLoaded {
                 location: paris,
@@ -836,7 +836,7 @@ mod tests {
         );
         assert!(state.weather.forecast.is_none());
         assert_eq!(
-            ProjectNotebook::reduce(
+            FerroSandbox::reduce(
                 &mut state,
                 Event::ForecastLoaded {
                     location: lyon(),
@@ -849,8 +849,8 @@ mod tests {
             )))]
         );
         assert!(!state.weather.loading);
-        ProjectNotebook::reduce(&mut state, Event::RefreshWeather);
-        ProjectNotebook::reduce(
+        FerroSandbox::reduce(&mut state, Event::RefreshWeather);
+        FerroSandbox::reduce(
             &mut state,
             Event::ForecastLoaded {
                 location: lyon(),
@@ -867,8 +867,8 @@ mod tests {
 
     #[test]
     fn restored_weather_refreshes_only_when_stale_and_navigation_checks_age() {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(
             &mut state,
             Event::ProjectFolderChosen(Some("/tmp/notebook".into())),
         );
@@ -878,11 +878,11 @@ mod tests {
             fresh: true,
         };
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::WeatherRestored(Ok(restored.clone()))),
+            FerroSandbox::reduce(&mut state, Event::WeatherRestored(Ok(restored.clone()))),
             Vec::<Effect>::new()
         );
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::Navigate(Route::Weather)),
+            FerroSandbox::reduce(&mut state, Event::Navigate(Route::Weather)),
             vec![Effect::RefreshIfStale { fetched_at_ms: 7 }]
         );
         let outdated = RestoredWeather {
@@ -890,7 +890,7 @@ mod tests {
             ..restored
         };
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::WeatherRestored(Ok(outdated))),
+            FerroSandbox::reduce(&mut state, Event::WeatherRestored(Ok(outdated))),
             vec![Effect::FetchForecast(lyon())]
         );
         assert_eq!(

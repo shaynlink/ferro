@@ -5,14 +5,12 @@ real framework surfaces in one native application: local LiliaDB storage, asynch
 cache handling, native AppKit controls, Metal rendering, ScreenCaptureKit audio capture, and
 DevTools-driven UI automation.
 
-The public application is called **Ferro Sandbox**. The `project-notebook` directory and crate
-names remain temporarily to keep the existing CLI paths and Rust package names stable while the
-example evolves.
+The project, directory and crates are all named **Ferro Sandbox**.
 
 Run it from this repository on macOS:
 
 ```sh
-cargo run -p ferro -- run --project examples/project-notebook
+cargo run -p ferro -- run --project examples/ferro-sandbox
 ```
 
 Choose a folder with `Cmd+O`; the Sandbox creates `.ferro-notebook/data.lilia` below it. The app
@@ -32,8 +30,8 @@ telemetry alongside the Sandbox state, UI tree, file-picker result (file names o
 transfer summaries:
 
 ```sh
-cargo run -p ferro -- test ui --project examples/project-notebook --launch \
-  --scenario examples/project-notebook/tests/native-edit.json \
+cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch \
+  --scenario examples/ferro-sandbox/tests/native-edit.json \
   --snapshot-dir /tmp/ferro-sandbox-snapshots
 ```
 
@@ -43,17 +41,31 @@ The macOS CI runs the note creation, edit, save, and relaunch path against a
 fresh temporary folder. To reproduce it locally in a debug build:
 
 ```sh
-notebook_root="$(mktemp -d)"
-FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui \
-  --project examples/project-notebook --launch \
-  --scenario examples/project-notebook/tests/native-persist.json
-FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui \
-  --project examples/project-notebook --launch \
-  --scenario examples/project-notebook/tests/native-reopen.json
+sandbox_root="$(mktemp -d)"
+FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui \
+  --project examples/ferro-sandbox --launch \
+  --scenario examples/ferro-sandbox/tests/native-persist.json
+FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui \
+  --project examples/ferro-sandbox --launch \
+  --scenario examples/ferro-sandbox/tests/native-reopen.json
 ```
 
 `FERRO_UI_TEST_PROJECT_ROOT` is read only in debug builds and bypasses the folder
 picker for this automation path; normal app launches continue to use `Cmd+O`.
+
+### Page and DevTools coverage
+
+`native-pages.json` drives the Project, Weather, Visualizer and Notes routes through their
+stable accessibility identifiers. Pass `--snapshot-every-step` to preserve the verified DevTools
+state after each transition:
+
+```sh
+sandbox_root="$(mktemp -d)"
+FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui \
+  --project examples/ferro-sandbox --launch \
+  --scenario examples/ferro-sandbox/tests/native-pages.json \
+  --snapshot-dir /tmp/ferro-sandbox-pages --snapshot-every-step
+```
 
 The window follows Apple's Liquid Glass guidance and relies on native AppKit components for it:
 
@@ -109,7 +121,7 @@ a sensitivity slider and the system level meter (`NSLevelIndicator`).
   *Screen & System Audio Recording* permission the first time; if it is refused, the page links
   to the right pane of System Settings.
 - Capture runs only while the section is open, and stops as soon as you leave it.
-- Analysis lives in the portable `project-notebook-audio` crate: a 2048-point FFT every 512
+- Analysis lives in the portable `ferro-sandbox-audio` crate: a 2048-point FFT every 512
   samples into 64 log-spaced bands, loudness, bass/mid/treble energy, a zero-crossing-stable
   oscilloscope trace and beat detection (spectral flux on the bass with an adaptive threshold).
   Samples flow from the capture queue to the renderer directly; only lifecycle changes go through

@@ -56,25 +56,26 @@ Ferro includes an integrated developer toolchain across `ferro-devtools`, `ferro
 - `ferro-testkit::TestApp`: deterministic headless reducer/lifecycle driver with time-travel assertions.
 - `ferro-testkit::UiTree`, `UiAction`, `AutomationScenario`, `AutomationReport`: UI hierarchy representation, accessibility auditor (`missing-label`, `duplicate-id`, `zero-frame`, `small-hit-target`), and JUnit XML reporting.
 - `ferro-macos-runtime::ui_inspector`: walks live `NSWindow` / `NSView` / `NSControl` hierarchies, virtual `NSTableView` rows, and the app menu bar. It executes view, table-row and menu `Click`, `SetText`, `ResizeWindow`, and assertions on the AppKit main thread.
-- `GET /snapshot`: produces one coherent JSON artifact containing the app snapshot, UI tree, recent native file-selection metadata (basenames only), binary/stream summaries, and live GPU/RAM/process telemetry. `ferro test ui --launch --snapshot-dir artifacts` saves it after a successful scenario and rejects snapshots without both GPU and RAM telemetry.
+- `GET /snapshot`: produces one coherent JSON artifact containing the app snapshot, UI tree, recent native file-selection metadata (basenames only), binary/stream summaries, and live GPU/RAM/process telemetry. `ferro test ui --launch --snapshot-dir artifacts` saves it after a successful scenario and rejects snapshots without both GPU and RAM telemetry. Add `--snapshot-every-step` to capture the confirmed DevTools state after every mutating live action instead of a redundant final capture.
 - `POST /ui/action`: an action transaction. It completes only after the macOS runtime has drained work triggered by the action and captured its post-action `UiTree`; the response body is that confirmed snapshot. Live runners therefore do not rely on fixed action delays.
 - `ferro test unit [--nextest] [--junit out.xml]`: runs Cargo tests or `cargo-nextest`.
-- `ferro test ui [--tree tree.json | --launch] [--scenario s.json] [--strict-a11y] [--screenshot-dir dir] [--snapshot-dir dir] [--junit out.xml]`: runs offline or live macOS UI automation & accessibility audits.
+- `ferro test ui [--tree tree.json | --launch] [--scenario s.json] [--strict-a11y] [--screenshot-dir dir] [--snapshot-dir dir] [--snapshot-every-step] [--junit out.xml]`: runs offline or live macOS UI automation & accessibility audits.
 - `ferro ci check [--github-annotations] [--summary-file md] [--json]` & `ferro ci init`: runs manifest, `fmt`, `clippy`, `test`, and bundle checks or generates `.github/workflows/ferro-ci.yml`.
 - `cargo run -p xtask -- ci|check|smoke|audit`: repository-wide CI, doc, policy audit, and smoke automation.
 
 ### Native macOS smoke coverage
 
-The Ferro Sandbox sample (`examples/project-notebook`) is the maintained live-AppKit automation fixture. It
+The Ferro Sandbox sample (`examples/ferro-sandbox`) is the maintained live-AppKit automation fixture. It
 creates a note, finds the native title editor by its accessibility identifier,
 edits it, and verifies the resulting UI value:
 
 ```sh
-cargo run -p ferro -- test ui --project examples/project-notebook --launch \
-  --scenario examples/project-notebook/tests/native-edit.json \
+cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch \
+  --scenario examples/ferro-sandbox/tests/native-edit.json \
   --snapshot-dir /tmp/ferro-sandbox-snapshots
 ```
 
-This scenario runs in macOS CI and exercises the loopback DevTools endpoint,
-the main-thread AppKit inspector, and Ferro Sandbox's native controls. Its `/app` snapshot also
-keeps the LiliaDB, weather, and visualizer surfaces observable to DevTools.
+macOS CI additionally runs `native-pages.json` against an attached temporary project. It captures
+the Project, Weather and Visualizer route snapshots after their live sidebar transitions, then
+checks the route reported by `/app`. Together the scenarios cover native notes persistence and
+each Sandbox page without relying on an external weather service or screen-recording permission.

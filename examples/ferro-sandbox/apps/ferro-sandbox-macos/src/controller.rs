@@ -15,7 +15,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSControlTextEditingDelegate, NSMenu, NSMenuItem, NSSearchField, NSSearchToolbarItem,
+    NSAccessibility, NSControlTextEditingDelegate, NSMenu, NSMenuItem, NSSearchField, NSSearchToolbarItem,
     NSSegmentedControl, NSSharingServicePickerDelegate, NSSharingServicePickerToolbarItem,
     NSSharingServicePickerToolbarItemDelegate, NSSlider, NSSplitView, NSTableCellView,
     NSTableColumn, NSTableRowActionEdge, NSTableView, NSTableViewDataSource, NSTableViewDelegate,
@@ -26,20 +26,20 @@ use objc2_app_kit::{
     NSToolbarToggleSidebarItemIdentifier, NSTrackingSeparatorToolbarItem, NSView,
 };
 use objc2_foundation::{MainThreadMarker, NSArray, NSCopying, NSInteger, NSNotification, NSString};
-use project_notebook_core::{Event, Route};
+use ferro_sandbox_core::{Event, Route};
 
 use crate::views::{note_cell, ns, secondary_label, sidebar_cell, sidebar_header, symbol};
 use crate::visualizer_view::style_at;
 
-const NEW_NOTE: &str = "notebook.new";
-const LIST_SEPARATOR: &str = "notebook.list-separator";
-const DELETE_NOTE: &str = "notebook.delete";
-const SAVE_NOTE: &str = "notebook.save";
-const SEARCH: &str = "notebook.search";
-const SHARE: &str = "notebook.share";
-const REFRESH: &str = "notebook.refresh";
+const NEW_NOTE: &str = "sandbox.new";
+const LIST_SEPARATOR: &str = "sandbox.list-separator";
+const DELETE_NOTE: &str = "sandbox.delete";
+const SAVE_NOTE: &str = "sandbox.save";
+const SEARCH: &str = "sandbox.search";
+const SHARE: &str = "sandbox.share";
+const REFRESH: &str = "sandbox.refresh";
 
-/// Sidebar row holding the "Notebook" section header; routes follow it.
+/// Sidebar row holding the "Sandbox" section header; routes follow it.
 const SIDEBAR_HEADER_ROW: NSInteger = 0;
 
 /// One visible row of the list column: a note, or a place in the Weather section.
@@ -530,12 +530,16 @@ impl NotebookController {
         if row == SIDEBAR_HEADER_ROW {
             let cell = reusable_cell(table, "SidebarHeader", self)
                 .unwrap_or_else(|| sidebar_header("SidebarHeader", self.mtm()));
-            title_field(&cell)?.setStringValue(&ns("Notebook"));
+            title_field(&cell)?.setStringValue(&ns("Sandbox"));
             return Some(cell);
         }
         let route = *Route::ALL.get(usize::try_from(row - 1).ok()?)?;
         let cell = reusable_cell(table, "SidebarItem", self)
             .unwrap_or_else(|| sidebar_cell("SidebarItem", self.mtm()));
+        cell.setAccessibilityIdentifier(Some(&ns(&format!(
+            "sandbox.route.{}",
+            route.title().to_lowercase()
+        ))));
         title_field(&cell)?.setStringValue(&ns(route.title()));
         // SAFETY: the image outlet is a subview retained by the cell.
         if let Some(image) = unsafe { cell.imageView() } {

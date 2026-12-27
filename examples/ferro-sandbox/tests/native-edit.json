@@ -11,26 +11,26 @@
     },
     {
       "action": "assert_visible",
-      "selector": { "id": "notebook.editor.title" }
+      "selector": { "id": "sandbox.editor.title" }
     },
     {
       "action": "set_text",
-      "selector": { "id": "notebook.editor.title" },
+      "selector": { "id": "sandbox.editor.title" },
       "text": "Native automation note"
     },
     {
       "action": "assert_text_contains",
-      "selector": { "id": "notebook.editor.title" },
+      "selector": { "id": "sandbox.editor.title" },
       "expected": "Native automation note"
     },
     {
       "action": "set_text",
-      "selector": { "id": "notebook.editor.body" },
+      "selector": { "id": "sandbox.editor.body" },
       "text": "This body was entered through native automation."
     },
     {
       "action": "assert_text_contains",
-      "selector": { "id": "notebook.editor.body" },
+      "selector": { "id": "sandbox.editor.body" },
       "expected": "entered through native automation"
     }
   ]

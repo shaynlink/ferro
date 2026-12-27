@@ -57,6 +57,9 @@ pub(crate) enum TestCommand {
         /// Optional directory to write the final unified `DevTools` snapshot during `--launch`.
         #[arg(long)]
         snapshot_dir: Option<PathBuf>,
+        /// Also write a `DevTools` snapshot after every live UI mutation (requires `--snapshot-dir`).
+        #[arg(long)]
+        snapshot_every_step: bool,
         /// Optional path to write a `JUnit` XML report.
         #[arg(long)]
         junit: Option<PathBuf>,
@@ -83,6 +86,36 @@ pub(crate) struct UnitTestSummary {
     pub(crate) test_cases_passed: usize,
     pub(crate) test_cases_failed: usize,
     pub(crate) test_cases_ignored: usize,
+}
+
+#[derive(Clone, Copy)]
+enum UiTestTarget<'a> {
+    Offline(&'a Path),
+    Live,
+}
+
+#[derive(Clone, Copy)]
+enum SnapshotCapture<'a> {
+    None,
+    Final(&'a Path),
+    EveryStep(&'a Path),
+}
+
+#[derive(Clone, Copy)]
+enum UiReportFormat {
+    Text,
+    Json,
+}
+
+struct UiTestOptions<'a> {
+    project: &'a Path,
+    scenario_path: Option<&'a Path>,
+    target: Option<UiTestTarget<'a>>,
+    strict_a11y: bool,
+    screenshot_dir: Option<&'a Path>,
+    snapshot: SnapshotCapture<'a>,
+    junit_path: Option<&'a Path>,
+    report_format: UiReportFormat,
 }
 
 pub(crate) fn run(command: TestCommand) -> Result<(), String> {
@@ -129,19 +162,37 @@ pub(crate) fn run(command: TestCommand) -> Result<(), String> {
             strict_a11y,
             screenshot_dir,
             snapshot_dir,
+            snapshot_every_step,
             junit,
             json,
-        } => run_ui_tests(
-            &project,
-            scenario.as_deref(),
-            tree.as_deref(),
-            launch,
-            strict_a11y,
-            screenshot_dir.as_deref(),
-            snapshot_dir.as_deref(),
-            junit.as_deref(),
-            json,
-        ),
+        } => {
+            let snapshot = match (snapshot_dir.as_deref(), snapshot_every_step) {
+                (Some(dir), true) => SnapshotCapture::EveryStep(dir),
+                (Some(dir), false) => SnapshotCapture::Final(dir),
+                (None, false) => SnapshotCapture::None,
+                (None, true) => {
+                    return Err("`--snapshot-every-step` requires `--snapshot-dir`".to_owned());
+                }
+            };
+            let target = tree
+                .as_deref()
+                .map(UiTestTarget::Offline)
+                .or(launch.then_some(UiTestTarget::Live));
+            run_ui_tests(&UiTestOptions {
+                project: &project,
+                scenario_path: scenario.as_deref(),
+                target,
+                strict_a11y,
+                screenshot_dir: screenshot_dir.as_deref(),
+                snapshot,
+                junit_path: junit.as_deref(),
+                report_format: if json {
+                    UiReportFormat::Json
+                } else {
+                    UiReportFormat::Text
+                },
+            })
+        }
         TestCommand::All { project, json } => run_all_tests(&project, json),
     }
 }
@@ -232,19 +283,8 @@ fn render_unit_junit(summary: &UnitTestSummary) -> String {
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-fn run_ui_tests(
-    project: &Path,
-    scenario_path: Option<&Path>,
-    tree_path: Option<&Path>,
-    launch: bool,
-    strict_a11y: bool,
-    screenshot_dir: Option<&Path>,
-    snapshot_dir: Option<&Path>,
-    junit_path: Option<&Path>,
-    json: bool,
-) -> Result<(), String> {
-    let scenario = match scenario_path {
+fn run_ui_tests(options: &UiTestOptions<'_>) -> Result<(), String> {
+    let scenario = match options.scenario_path {
         Some(path) => {
             let raw = fs::read_to_string(path).map_err(|error| {
                 format!("could not read scenario `{}`: {error}", path.display())
@@ -252,32 +292,41 @@ fn run_ui_tests(
             serde_json::from_str::<AutomationScenario>(&raw)
                 .map_err(|error| format!("invalid scenario JSON `{}`: {error}", path.display()))?
         }
-        None => default_smoke_scenario(strict_a11y),
+        None => default_smoke_scenario(options.strict_a11y),
     };
 
-    let report = if let Some(tree_file) = tree_path {
-        let raw = fs::read_to_string(tree_file).map_err(|error| {
-            format!("could not read UI tree `{}`: {error}", tree_file.display())
-        })?;
-        let mut tree = serde_json::from_str::<UiTree>(&raw)
-            .map_err(|error| format!("invalid UI tree JSON `{}`: {error}", tree_file.display()))?;
-        evaluate_scenario_on_tree(&scenario, &mut tree, |action, _| {
-            Err(format!(
-                "offline UI tree mode cannot execute live mutation `{action:?}`"
-            ))
-        })
-    } else if launch {
-        run_live_macos_ui_scenario(project, &scenario, screenshot_dir, snapshot_dir)?
+    let report = if let Some(target) = options.target {
+        match target {
+            UiTestTarget::Offline(tree_file) => {
+                let raw = fs::read_to_string(tree_file).map_err(|error| {
+                    format!("could not read UI tree `{}`: {error}", tree_file.display())
+                })?;
+                let mut tree = serde_json::from_str::<UiTree>(&raw).map_err(|error| {
+                    format!("invalid UI tree JSON `{}`: {error}", tree_file.display())
+                })?;
+                evaluate_scenario_on_tree(&scenario, &mut tree, |action, _| {
+                    Err(format!(
+                        "offline UI tree mode cannot execute live mutation `{action:?}`"
+                    ))
+                })
+            }
+            UiTestTarget::Live => run_live_macos_ui_scenario(
+                options.project,
+                &scenario,
+                options.screenshot_dir,
+                options.snapshot,
+            )?,
+        }
     } else {
         return Err("specify either `--tree <ui_tree.json>` or `--launch`".to_owned());
     };
 
-    if let Some(junit) = junit_path {
+    if let Some(junit) = options.junit_path {
         fs::write(junit, report.to_junit_xml())
             .map_err(|error| format!("could not write {}: {error}", junit.display()))?;
     }
 
-    if json {
+    if matches!(options.report_format, UiReportFormat::Json) {
         println!(
             "{}",
             serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
@@ -336,7 +385,7 @@ fn run_live_macos_ui_scenario(
     project: &Path,
     scenario: &AutomationScenario,
     screenshot_dir: Option<&Path>,
-    snapshot_dir: Option<&Path>,
+    snapshot_capture: SnapshotCapture<'_>,
 ) -> Result<AutomationReport, String> {
     let bundle = build_project(project, Target::Macos, BuildOptions::default())?;
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -353,7 +402,8 @@ fn run_live_macos_ui_scenario(
         .spawn()
         .map_err(|error| format!("could not launch {}: {error}", bundle.path.display()))?;
 
-    let result = execute_against_running_app(&endpoint_url, scenario, screenshot_dir, snapshot_dir);
+    let result =
+        execute_against_running_app(&endpoint_url, scenario, screenshot_dir, snapshot_capture);
     let shutdown = stop_live_macos_app(&endpoint_url, &mut child);
     match (result, shutdown) {
         (Ok(report), Ok(())) => Ok(report),
@@ -384,11 +434,16 @@ fn execute_against_running_app(
     endpoint_url: &str,
     scenario: &AutomationScenario,
     screenshot_dir: Option<&Path>,
-    snapshot_dir: Option<&Path>,
+    snapshot_capture: SnapshotCapture<'_>,
 ) -> Result<AutomationReport, String> {
     for _ in 0..50 {
         if http_get_text(endpoint_url, "/health").is_ok() {
-            return execute_against_endpoint(endpoint_url, scenario, screenshot_dir, snapshot_dir);
+            return execute_against_endpoint(
+                endpoint_url,
+                scenario,
+                screenshot_dir,
+                snapshot_capture,
+            );
         }
         thread::sleep(Duration::from_millis(100));
     }
@@ -399,14 +454,35 @@ fn execute_against_endpoint(
     endpoint_url: &str,
     scenario: &AutomationScenario,
     screenshot_dir: Option<&Path>,
-    snapshot_dir: Option<&Path>,
+    snapshot_capture: SnapshotCapture<'_>,
 ) -> Result<AutomationReport, String> {
     let mut tree = wait_for_live_ui_tree(endpoint_url)?;
+    let snapshot_dir = match snapshot_capture {
+        SnapshotCapture::None => None,
+        SnapshotCapture::Final(dir) | SnapshotCapture::EveryStep(dir) => Some(dir),
+    };
+    if let Some(dir) = snapshot_dir {
+        fs::create_dir_all(dir).map_err(|error| {
+            format!(
+                "could not create snapshot directory {}: {error}",
+                dir.display()
+            )
+        })?;
+    }
+    let mut mutation_index = 0_usize;
     let report = evaluate_scenario_on_tree(scenario, &mut tree, |action, current_tree| {
         let payload = serde_json::to_string(action).map_err(|error| error.to_string())?;
         let snapshot = http_post_json(endpoint_url, "/ui/action", &payload)?;
         *current_tree = serde_json::from_str::<UiTree>(&snapshot)
             .map_err(|error| format!("could not decode transactional UI snapshot: {error}"))?;
+        if let SnapshotCapture::EveryStep(dir) = snapshot_capture {
+            let path = dir.join(format!(
+                "{}.step-{mutation_index:02}.devtools.json",
+                scenario.name
+            ));
+            write_devtools_snapshot(endpoint_url, &path)?;
+            mutation_index += 1;
+        }
         Ok("confirmed by live AppKit window".to_owned())
     });
 
@@ -421,32 +497,29 @@ fn execute_against_endpoint(
             .status();
     }
 
-    if let Some(dir) = snapshot_dir {
-        fs::create_dir_all(dir).map_err(|error| {
-            format!(
-                "could not create snapshot directory {}: {error}",
-                dir.display()
-            )
-        })?;
-        let snapshot =
-            http_get_text_with_timeout(endpoint_url, "/snapshot", Duration::from_secs(20))?;
-        let parsed: serde_json::Value = serde_json::from_str(&snapshot)
-            .map_err(|error| format!("could not decode DevTools snapshot: {error}"))?;
-        let telemetry = parsed.get("telemetry");
-        if telemetry.and_then(|value| value.get("gpu")).is_none()
-            || telemetry.and_then(|value| value.get("memory")).is_none()
-        {
-            return Err("DevTools snapshot did not include GPU and RAM telemetry".to_owned());
-        }
+    if let SnapshotCapture::Final(dir) = snapshot_capture {
         let path = dir.join(format!("{}.devtools.json", scenario.name));
-        fs::write(
-            &path,
-            serde_json::to_string_pretty(&parsed).unwrap_or(snapshot),
-        )
-        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+        write_devtools_snapshot(endpoint_url, &path)?;
     }
 
     Ok(report)
+}
+
+fn write_devtools_snapshot(endpoint_url: &str, path: &Path) -> Result<(), String> {
+    let snapshot = http_get_text_with_timeout(endpoint_url, "/snapshot", Duration::from_secs(20))?;
+    let parsed: serde_json::Value = serde_json::from_str(&snapshot)
+        .map_err(|error| format!("could not decode DevTools snapshot: {error}"))?;
+    let telemetry = parsed.get("telemetry");
+    if telemetry.and_then(|value| value.get("gpu")).is_none()
+        || telemetry.and_then(|value| value.get("memory")).is_none()
+    {
+        return Err("DevTools snapshot did not include GPU and RAM telemetry".to_owned());
+    }
+    fs::write(
+        path,
+        serde_json::to_string_pretty(&parsed).unwrap_or(snapshot),
+    )
+    .map_err(|error| format!("could not write {}: {error}", path.display()))
 }
 
 fn fetch_live_ui_tree(base_url: &str) -> Result<UiTree, String> {

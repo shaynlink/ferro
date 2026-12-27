@@ -291,6 +291,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferro-sandbox-audio"
+version = "0.1.0"
+dependencies = [
+ "realfft",
+]
+
+[[package]]
+name = "ferro-sandbox-core"
+version = "0.1.0"
+dependencies = [
+ "ferro-contracts",
+ "ferro-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ferro-sandbox-macos"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "ferro-contracts",
+ "ferro-macos-runtime",
+ "ferro-sandbox-audio",
+ "ferro-sandbox-core",
+ "ferro-sdk",
+ "ferro-services",
+ "ferro-storage",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-audio-types",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-location",
+ "objc2-core-media",
+ "objc2-foundation",
+ "objc2-map-kit",
+ "objc2-metal",
+ "objc2-quartz-core",
+ "objc2-screen-capture-kit",
+ "serde_json",
+]
+
+[[package]]
 name = "ferro-sdk"
 version = "0.1.0"
 
@@ -1268,51 +1313,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "project-notebook-audio"
-version = "0.1.0"
-dependencies = [
- "realfft",
-]
-
-[[package]]
-name = "project-notebook-core"
-version = "0.1.0"
-dependencies = [
- "ferro-contracts",
- "ferro-sdk",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "project-notebook-macos"
-version = "0.1.0"
-dependencies = [
- "block2",
- "dispatch2",
- "ferro-contracts",
- "ferro-macos-runtime",
- "ferro-sdk",
- "ferro-services",
- "ferro-storage",
- "objc2",
- "objc2-app-kit",
- "objc2-core-audio-types",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-location",
- "objc2-core-media",
- "objc2-foundation",
- "objc2-map-kit",
- "objc2-metal",
- "objc2-quartz-core",
- "objc2-screen-capture-kit",
- "project-notebook-audio",
- "project-notebook-core",
- "serde_json",
 ]
 
 [[package]]

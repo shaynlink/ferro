@@ -137,24 +137,24 @@ mod tests {
     use ferro_sdk::Application;
 
     use super::{CaptureStatus, SENSITIVITY_RANGE, VisualizerStyle};
-    use crate::{Effect, Event, ProjectNotebook, Route};
+    use crate::{Effect, Event, FerroSandbox, Route};
 
     #[test]
     fn capture_follows_the_visualizer_route() {
-        let mut state = ProjectNotebook::initial_state();
+        let mut state = FerroSandbox::initial_state();
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::Navigate(Route::Visualizer)),
+            FerroSandbox::reduce(&mut state, Event::Navigate(Route::Visualizer)),
             vec![Effect::StartAudioCapture]
         );
         assert_eq!(state.visualizer.status, CaptureStatus::Starting);
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::Navigate(Route::Visualizer)),
+            FerroSandbox::reduce(&mut state, Event::Navigate(Route::Visualizer)),
             Vec::new()
         );
-        ProjectNotebook::reduce(&mut state, Event::CaptureStarted);
+        FerroSandbox::reduce(&mut state, Event::CaptureStarted);
         assert_eq!(state.visualizer.status, CaptureStatus::Running);
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::Navigate(Route::Notes)),
+            FerroSandbox::reduce(&mut state, Event::Navigate(Route::Notes)),
             vec![Effect::StopAudioCapture]
         );
         assert_eq!(state.visualizer.status, CaptureStatus::Idle);
@@ -162,11 +162,11 @@ mod tests {
 
     #[test]
     fn a_stream_that_starts_after_leaving_is_stopped() {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(&mut state, Event::Navigate(Route::Visualizer));
-        ProjectNotebook::reduce(&mut state, Event::Navigate(Route::Project));
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(&mut state, Event::Navigate(Route::Visualizer));
+        FerroSandbox::reduce(&mut state, Event::Navigate(Route::Project));
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::CaptureStarted),
+            FerroSandbox::reduce(&mut state, Event::CaptureStarted),
             vec![Effect::StopAudioCapture]
         );
         assert_eq!(state.visualizer.status, CaptureStatus::Idle);
@@ -174,31 +174,31 @@ mod tests {
 
     #[test]
     fn failures_can_be_retried_and_settings_opened() {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(&mut state, Event::Navigate(Route::Visualizer));
-        ProjectNotebook::reduce(&mut state, Event::CaptureFailed("denied".to_owned()));
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(&mut state, Event::Navigate(Route::Visualizer));
+        FerroSandbox::reduce(&mut state, Event::CaptureFailed("denied".to_owned()));
         assert_eq!(
             state.visualizer.status,
             CaptureStatus::Failed("denied".to_owned())
         );
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::OpenCaptureSettings),
+            FerroSandbox::reduce(&mut state, Event::OpenCaptureSettings),
             vec![Effect::OpenCaptureSettings]
         );
         assert_eq!(
-            ProjectNotebook::reduce(&mut state, Event::RetryCapture),
+            FerroSandbox::reduce(&mut state, Event::RetryCapture),
             vec![Effect::StartAudioCapture]
         );
     }
 
     #[test]
     fn style_and_sensitivity_are_user_choices() {
-        let mut state = ProjectNotebook::initial_state();
-        ProjectNotebook::reduce(
+        let mut state = FerroSandbox::initial_state();
+        FerroSandbox::reduce(
             &mut state,
             Event::SetVisualizerStyle(VisualizerStyle::Tunnel),
         );
-        ProjectNotebook::reduce(&mut state, Event::SetSensitivity(99.0));
+        FerroSandbox::reduce(&mut state, Event::SetSensitivity(99.0));
         assert_eq!(state.visualizer.style, VisualizerStyle::Tunnel);
         assert!((state.visualizer.sensitivity - SENSITIVITY_RANGE.1).abs() < f64::EPSILON);
     }

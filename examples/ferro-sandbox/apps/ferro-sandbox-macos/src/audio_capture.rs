@@ -29,8 +29,8 @@ use objc2_screen_capture_kit::{
     SCContentFilter, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamDelegate,
     SCStreamErrorCode, SCStreamErrorDomain, SCStreamOutput, SCStreamOutputType,
 };
-use project_notebook_audio::{Analyzer, AudioFrame};
-use project_notebook_core::Event;
+use ferro_sandbox_audio::{Analyzer, AudioFrame};
+use ferro_sandbox_core::Event;
 
 /// Sample rate requested from `ScreenCaptureKit`.
 const SAMPLE_RATE: u16 = 48_000;
@@ -407,7 +407,7 @@ fn open(
             &configuration,
             Some(ProtocolObject::from_ref(&*output)),
         );
-        let queue = DispatchQueue::new("dev.ferro.project-notebook.audio-capture", None);
+        let queue = DispatchQueue::new("dev.ferro.ferro-sandbox.audio-capture", None);
         for kind in [SCStreamOutputType::Audio, SCStreamOutputType::Screen] {
             stream
                 .addStreamOutput_type_sampleHandlerQueue_error(

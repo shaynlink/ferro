@@ -7,12 +7,12 @@
     },
     {
       "action": "set_text",
-      "selector": { "id": "notebook.editor.title" },
+      "selector": { "id": "sandbox.editor.title" },
       "text": "Persistent native automation note"
     },
     {
       "action": "set_text",
-      "selector": { "id": "notebook.editor.body" },
+      "selector": { "id": "sandbox.editor.body" },
       "text": "This note must survive a native relaunch."
     },
     {
@@ -21,7 +21,7 @@
     },
     {
       "action": "assert_text_contains",
-      "selector": { "id": "notebook.editor.title" },
+      "selector": { "id": "sandbox.editor.title" },
       "expected": "Persistent native automation note"
     }
   ]

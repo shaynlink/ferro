@@ -37,7 +37,7 @@ default-members = [
   "tools/ferro-cli",
 ]
 resolver = "3"
-exclude = ["examples/project-notebook"]
+exclude = ["examples/ferro-sandbox"]
 
 [workspace.package]
 edition = "2024"

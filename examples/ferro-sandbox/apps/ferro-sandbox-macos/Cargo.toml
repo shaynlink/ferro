@@ -1,5 +1,5 @@
 [package]
-name = "project-notebook-macos"
+name = "ferro-sandbox-macos"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -24,8 +24,8 @@ objc2-map-kit = "0.3.2"
 objc2-metal = "0.3.2"
 objc2-quartz-core = "0.3.2"
 objc2-screen-capture-kit = "0.3.2"
-project-notebook-audio = { path = "../../crates/project-notebook-audio" }
-project-notebook-core = { path = "../../crates/project-notebook-core" }
+ferro-sandbox-audio = { path = "../../crates/ferro-sandbox-audio" }
+ferro-sandbox-core = { path = "../../crates/ferro-sandbox-core" }
 serde_json = "1.0.145"
 
 [lints.rust]

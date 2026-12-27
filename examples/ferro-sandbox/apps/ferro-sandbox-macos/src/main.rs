@@ -2,7 +2,7 @@
 //!
 //! The window follows current macOS conventions: a three-column split view (translucent
 //! sidebar, notes list, editor), a unified toolbar with search, native empty states, and the
-//! standard File, Edit and View menus. All state lives in `project-notebook-core`; this host only
+//! standard File, Edit and View menus. All state lives in `ferro-sandbox-core`; this host only
 //! projects it into `AppKit` views and performs effects.
 
 mod audio_capture;
@@ -42,14 +42,14 @@ use objc2_app_kit::{
     NSWindowToolbarStyle, NSWorkspace,
 };
 use objc2_foundation::{NSIndexSet, NSSize};
-use project_notebook_core::visualizer::CaptureStatus;
-use project_notebook_core::weather::{
+use ferro_sandbox_core::visualizer::CaptureStatus;
+use ferro_sandbox_core::weather::{
     RADAR_INDEX_URL, RestoredWeather, WeatherLocation, WeatherRecord, air_quality_url,
     decode_air_quality, decode_forecast, decode_locations, decode_radar, forecast_url,
     geocoding_url,
 };
-use project_notebook_core::{
-    AppState, Effect, Event, NEW_NOTE_TITLE, Note, ProjectNotebook, Route,
+use ferro_sandbox_core::{
+    AppState, Effect, Event, NEW_NOTE_TITLE, Note, FerroSandbox, Route,
 };
 use serde_json::json;
 
@@ -163,7 +163,7 @@ struct NotebookHost {
     shown_route: Option<Route>,
 }
 
-impl MacosHost<ProjectNotebook> for NotebookHost {
+impl MacosHost<FerroSandbox> for NotebookHost {
     fn main_window_descriptor(&self) -> WindowDescriptor {
         WindowDescriptor::new(WindowId::main(), "Ferro Sandbox")
             .size(WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -253,7 +253,7 @@ impl MacosHost<ProjectNotebook> for NotebookHost {
         split.addSplitViewItem(&detail_item);
         split
             .splitView()
-            .setAutosaveName(Some(&ns("ProjectNotebookColumns")));
+            .setAutosaveName(Some(&ns("FerroSandboxColumns")));
 
         let toolbar = configure_window(window, &split, &controller, main_thread);
 
@@ -795,7 +795,7 @@ fn configure_window(
     window.setStyleMask(window.styleMask() | NSWindowStyleMask::FullSizeContentView);
     window.setContentViewController(Some(split));
     let toolbar =
-        NSToolbar::initWithIdentifier(NSToolbar::alloc(main_thread), &ns("ProjectNotebookToolbar"));
+        NSToolbar::initWithIdentifier(NSToolbar::alloc(main_thread), &ns("FerroSandboxToolbar"));
     controller.install_toolbar_items(&split.splitView(), main_thread);
     toolbar.setDelegate(Some(ProtocolObject::from_ref(controller)));
     toolbar.setDisplayMode(NSToolbarDisplayMode::IconOnly);
@@ -803,7 +803,7 @@ fn configure_window(
     window.setToolbarStyle(NSWindowToolbarStyle::Unified);
     window.setContentSize(NSSize::new(WINDOW_WIDTH, WINDOW_HEIGHT));
     window.center();
-    window.setFrameAutosaveName(&ns("ProjectNotebookMainWindow"));
+    window.setFrameAutosaveName(&ns("FerroSandboxMainWindow"));
     toolbar
 }
 
@@ -860,7 +860,7 @@ fn render_window(ui: &Ui, state: &AppState) {
         Route::Weather if state.project_root.is_some() => {
             state.weather.location.as_ref().map_or_else(
                 || "No location".to_owned(),
-                project_notebook_core::weather::WeatherLocation::display_name,
+                ferro_sandbox_core::weather::WeatherLocation::display_name,
             )
         }
         Route::Visualizer => match &state.visualizer.status {
@@ -1124,5 +1124,5 @@ fn render_toolbar(ui: &Ui, state: &AppState) {
 }
 
 fn main() {
-    ferro_macos_runtime::run::<ProjectNotebook, _>(NotebookHost::default());
+    ferro_macos_runtime::run::<FerroSandbox, _>(NotebookHost::default());
 }

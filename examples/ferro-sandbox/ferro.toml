@@ -8,4 +8,4 @@ version = "0.1.0"
 build_number = 1
 
 [macos]
-package = "project-notebook-macos"
+package = "ferro-sandbox-macos"

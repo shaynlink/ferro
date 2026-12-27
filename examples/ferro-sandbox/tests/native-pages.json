@@ -1,0 +1,45 @@
+{
+  "name": "ferro-sandbox-native-pages",
+  "steps": [
+    {
+      "action": "assert_visible",
+      "selector": { "id": "sandbox.route.project" }
+    },
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.project" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "id": "sandbox.project" }
+    },
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.weather" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "text": "Choose a Location" }
+    },
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.visualizer" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "id": "sandbox.visualizer" }
+    },
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.notes" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "text": "New Note" }
+    },
+    {
+      "action": "audit_accessibility",
+      "strict": false
+    }
+  ]
+}

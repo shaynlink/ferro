@@ -17,7 +17,7 @@ use dispatch2::{DispatchQueue, MainThreadBound};
 use objc2::rc::Retained;
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSBezierPath, NSColor,
+    NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSBezierPath, NSColor,
     NSFont, NSFontWeightMedium, NSFontWeightSemibold, NSFontWeightThin, NSGlassEffectView,
     NSGradient, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute,
     NSLayoutConstraintOrientation, NSScrollView, NSShadow, NSStackView, NSStackViewDistribution,
@@ -29,7 +29,7 @@ use objc2_foundation::{
     NSNumberFormatter, NSNumberFormatterStyle, NSPoint, NSRect, NSSize, NSTimeZone, NSUnitLength,
     NSUnitPressure, NSUnitSpeed, NSUnitTemperature,
 };
-use project_notebook_core::weather::{
+use ferro_sandbox_core::weather::{
     Condition, DailyForecast, Forecast, PROVIDER, RADAR_PROVIDER, WeatherState, uv_category,
 };
 
@@ -979,6 +979,7 @@ impl WeatherView {
         let sky = SkyView::new(mtm);
         sky.follow_scrolling(&page);
         let view = NSView::new(mtm);
+        view.setAccessibilityIdentifier(Some(&ns("sandbox.weather")));
         fill(&view, &sky);
         fill(&view, &page);
         // SAFETY: the dark Aqua appearance name is provided by AppKit.

@@ -444,7 +444,7 @@ impl Editor {
         body.setTextColor(Some(&NSColor::labelColor()));
         body.setTextContainerInset(NSSize::new(EDITOR_MARGIN - 5.0, TITLE_BAND));
         body.setDelegate(Some(ProtocolObject::from_ref(controller)));
-        body.setAccessibilityIdentifier(Some(&ns("notebook.editor.body")));
+        body.setAccessibilityIdentifier(Some(&ns("sandbox.editor.body")));
         body.setAccessibilityLabel(Some(&ns("Note body")));
 
         let title = NSTextField::new(mtm);
@@ -456,7 +456,7 @@ impl Editor {
             NSFontWeightBold
         })));
         title.setPlaceholderString(Some(&ns("Title")));
-        title.setAccessibilityIdentifier(Some(&ns("notebook.editor.title")));
+        title.setAccessibilityIdentifier(Some(&ns("sandbox.editor.title")));
         title.setAccessibilityLabel(Some(&ns("Note title")));
         title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         // SAFETY: the controller is retained by the host for the window's whole lifetime.
@@ -640,6 +640,7 @@ impl ProjectPanel {
             6.0,
             mtm,
         );
+        view.setAccessibilityIdentifier(Some(&ns("sandbox.project")));
         view.setAlignment(NSLayoutAttribute::CenterX);
         view.setCustomSpacing_afterView(12.0, &icon);
         view.setCustomSpacing_afterView(14.0, &path);

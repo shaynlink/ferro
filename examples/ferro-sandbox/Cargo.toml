@@ -1,8 +1,8 @@
 [workspace]
 members = [
-    "crates/project-notebook-core",
-    "crates/project-notebook-audio",
-    "apps/project-notebook-macos",
+    "crates/ferro-sandbox-core",
+    "crates/ferro-sandbox-audio",
+    "apps/ferro-sandbox-macos",
 ]
 resolver = "3"
 
