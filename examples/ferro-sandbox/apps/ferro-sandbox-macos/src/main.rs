@@ -17,6 +17,7 @@ mod weather_view;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -561,6 +562,7 @@ struct Fetcher {
 #[cfg(debug_assertions)]
 struct WeatherFixtureTransport {
     forecast_failure: bool,
+    retry_forecast: AtomicBool,
 }
 
 #[cfg(debug_assertions)]
@@ -582,11 +584,39 @@ impl HttpTransport for WeatherFixtureTransport {
                 .to_vec(),
             });
         }
-        if self.forecast_failure && request.url.contains("api.open-meteo.com") {
-            return Err(FerroError::new(
-                FerroErrorKind::Service,
-                "fixture forecast unavailable",
-            ));
+        if request.url.contains("api.open-meteo.com") {
+            if self.forecast_failure {
+                return Err(FerroError::new(
+                    FerroErrorKind::Service,
+                    "fixture forecast unavailable",
+                ));
+            }
+            if self.retry_forecast.swap(false, Ordering::SeqCst) {
+                return Ok(HttpResponse {
+                    status: 400,
+                    headers: BTreeMap::default(),
+                    body: br#"{"error":true,"reason":"fixture forecast unavailable"}"#.to_vec(),
+                });
+            }
+            return Ok(HttpResponse {
+                status: 200,
+                headers: BTreeMap::default(),
+                body: br#"{"timezone":"Europe/Paris","current":{"time":"2026-12-27T14:00","temperature_2m":8.7,"apparent_temperature":6.8,"relative_humidity_2m":81,"weather_code":3,"wind_speed_10m":5.2,"is_day":1},"hourly":{"time":["2026-12-27T14:00"],"temperature_2m":[8.7],"weather_code":[3],"is_day":[1]},"daily":{"time":["2026-12-27"],"weather_code":[3],"temperature_2m_max":[9.2],"temperature_2m_min":[6.0]}}"#.to_vec(),
+            });
+        }
+        if request.url.contains("air-quality-api.open-meteo.com") {
+            return Ok(HttpResponse {
+                status: 200,
+                headers: BTreeMap::default(),
+                body: br#"{"current":{"european_aqi":50}}"#.to_vec(),
+            });
+        }
+        if request.url.contains("api.rainviewer.com") {
+            return Ok(HttpResponse {
+                status: 200,
+                headers: BTreeMap::default(),
+                body: br#"{"host":"https://tilecache.rainviewer.com","radar":{"past":[]}}"#.to_vec(),
+            });
         }
         Err(FerroError::new(
             FerroErrorKind::Service,
@@ -603,6 +633,12 @@ impl WeatherFixtureTransport {
                 .ok()
                 .as_deref()
                 == Some("forecast-failure"),
+            retry_forecast: AtomicBool::new(
+                std::env::var(UI_TEST_WEATHER_FIXTURE_ENV)
+                    .ok()
+                    .as_deref()
+                    == Some("forecast-retry"),
+            ),
         }
     }
 }
