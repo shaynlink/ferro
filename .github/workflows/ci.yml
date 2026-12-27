@@ -45,7 +45,7 @@ jobs:
           test -f "$snapshot_dir/ferro-sandbox-native-edit.devtools.json"
           notebook_root="$(mktemp -d)"
           FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui --project examples/project-notebook --launch --scenario examples/project-notebook/tests/native-persist.json
-          test -f "$notebook_root/.ferro-notebook/data.lilia"
+          test -d "$notebook_root/.ferro-notebook/data.lilia"
           FERRO_UI_TEST_PROJECT_ROOT="$notebook_root" cargo run -p ferro -- test ui --project examples/project-notebook --launch --scenario examples/project-notebook/tests/native-reopen.json
           cargo run -p xtask -- smoke
       - run: cargo clippy --workspace --exclude ferro-macos --exclude ferro-macos-runtime --all-targets -- -D warnings
