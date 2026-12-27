@@ -228,7 +228,7 @@ impl<E: 'static> LinuxCapabilities<E> {
             let result = if response == gtk::ResponseType::Accept {
                 let paths = dialog
                     .files()
-                    .iter()
+                    .iter::<gtk::gio::File>()
                     .filter_map(Result::ok)
                     .filter_map(|file| file.path())
                     .collect::<Vec<_>>();

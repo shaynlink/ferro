@@ -375,7 +375,7 @@ where
         }
     }
     fn sync_devtools(&mut self) {
-        if let Ok(mut tools) = self.devtools.lock() {
+        if let Ok(tools) = self.devtools.lock() {
             let url = self.devtools_server.as_ref().map(LocalDevToolsServer::url);
             let _ = format_devtools_report(&tools, &mut self.telemetry, url.as_deref());
         }
