@@ -100,15 +100,15 @@ pub trait LinuxHost<A: Application>: 'static {
     fn restore_dev_snapshot(&mut self, _snapshot: &str) -> Option<A::Event> {
         None
     }
-    /// Optional human-readable event label for DevTools.
+    /// Optional human-readable event label for `DevTools`.
     fn describe_event(&self, _event: &A::Event) -> Option<String> {
         None
     }
-    /// Optional human-readable effect label for DevTools.
+    /// Optional human-readable effect label for `DevTools`.
     fn describe_effect(&self, _effect: &A::Effect) -> Option<String> {
         None
     }
-    /// Optional human-readable state label for DevTools.
+    /// Optional human-readable state label for `DevTools`.
     fn describe_state(&self, _state: &A::State) -> Option<String> {
         None
     }
@@ -130,7 +130,6 @@ trait RuntimeDriver {
 
 enum InternalMsg<E> {
     App(E),
-    Window(WindowLifecycle),
 }
 
 struct DriverWindowSink<E> {
@@ -434,7 +433,7 @@ where
         if self.devtools_server.is_some() {
             return;
         }
-        let wake = Arc::new(|| ferro_runtime::invoke_main_flusher());
+        let wake = Arc::new(ferro_runtime::invoke_main_flusher);
         if let Ok(server) =
             LocalDevToolsServer::start(port.unwrap_or(0), Arc::clone(&self.devtools), Some(wake))
         {
@@ -539,7 +538,6 @@ where
         if let Ok(event) = event.downcast::<InternalMsg<A::Event>>() {
             match *event {
                 InternalMsg::App(event) => self.dispatch(event),
-                InternalMsg::Window(event) => self.handle_window(event),
             }
         }
     }
@@ -559,7 +557,7 @@ where
         .application_id(A::descriptor().id())
         .build();
     let queue = EventQueue::new(|| {
-        gtk::glib::MainContext::default().invoke(ferro_runtime::invoke_main_flusher)
+        gtk::glib::MainContext::default().invoke(ferro_runtime::invoke_main_flusher);
     });
     let proxy = create_event_proxy(&queue);
     let descriptor = A::descriptor();

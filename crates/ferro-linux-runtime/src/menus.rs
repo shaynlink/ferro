@@ -1,8 +1,7 @@
 //! GTK4 menu-bar and accelerator construction from Ferro menu models.
 
 use ferro_sdk::{
-    KeyModifiers, MenuItemKind, MenuSection, MenuShortcut, ShortcutKey, SpecialKey,
-    StandardEditAction,
+    MenuItemKind, MenuSection, MenuShortcut, ShortcutKey, SpecialKey, StandardEditAction,
 };
 
 use crate::capabilities::LinuxCommand;
@@ -92,16 +91,11 @@ fn add_section<E: Clone>(
                     });
                 }
             }
-            MenuItemKind::Command { event, enabled, .. } => {
+            MenuItemKind::Command { event, .. } => {
                 let index = events.len();
                 events.push(event.clone());
                 let name = format!("cmd{index}");
-                let label = if *enabled {
-                    entry.title.clone()
-                } else {
-                    entry.title.clone()
-                };
-                submenu.append(Some(&label), Some(&format!("app.{name}")));
+                submenu.append(Some(&entry.title), Some(&format!("app.{name}")));
                 if let Some(shortcut) = entry.shortcut {
                     accelerators.push(Accelerator {
                         action: format!("app.{name}"),
@@ -164,21 +158,6 @@ pub(crate) fn shortcut_to_accel(shortcut: MenuShortcut) -> String {
         }),
     }
     accel
-}
-
-/// Maps modifiers into a GTK accelerator prefix (used by legacy command helpers).
-pub(crate) fn modifiers_to_accel_prefix(modifiers: KeyModifiers) -> String {
-    let mut prefix = String::new();
-    if modifiers.has_command() || modifiers.has_control() {
-        prefix.push_str("<Primary>");
-    }
-    if modifiers.has_shift() {
-        prefix.push_str("<Shift>");
-    }
-    if modifiers.has_option() {
-        prefix.push_str("<Alt>");
-    }
-    prefix
 }
 
 #[cfg(test)]
