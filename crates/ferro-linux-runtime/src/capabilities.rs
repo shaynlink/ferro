@@ -357,6 +357,10 @@ impl<E: 'static> LinuxCapabilities<E> {
         Ok(())
     }
     /// Opens or focuses a managed window.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the native window cannot be created.
     pub fn open_window(&self, descriptor: &WindowDescriptor) -> Result<(), FerroError> {
         self.windows.borrow_mut().open_window(descriptor)
     }
