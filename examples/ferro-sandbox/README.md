@@ -72,6 +72,10 @@ contains only the selected folder name. In debug builds,
 `FERRO_UI_TEST_OPEN_PANEL_PATH=/path/to/folder` supplies a deterministic panel result; release
 builds always show the real `NSOpenPanel`.
 
+`native-weather-transfer.json` uses `FERRO_UI_TEST_WEATHER_FIXTURE=1` in debug builds to deliver
+a deterministic city response through the normal weather request, reducer and `DevTools` binary
+transfer path. It does not call an external service.
+
 The window follows Apple's Liquid Glass guidance and relies on native AppKit components for it:
 
 - a three-column `NSSplitViewController` whose sidebar floats on system glass, with the attached

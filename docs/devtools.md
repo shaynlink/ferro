@@ -81,3 +81,5 @@ checks the route reported by `/app`. Together the scenarios cover native notes p
 each Sandbox page without relying on an external weather service or screen-recording permission.
 It also runs `native-file-selection.json` with a debug-only deterministic `NSOpenPanel` result,
 verifying that the DevTools snapshot records the confirmed folder selection by basename only.
+`native-weather-transfer.json` uses a debug-only weather transport fixture to verify the native
+search UI and `weather.geocoding` binary-transfer metadata without an external network dependency.

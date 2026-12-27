@@ -57,6 +57,10 @@ jobs:
           grep -F '"mode": "folder"' "$snapshot_dir/ferro-sandbox-native-file-selection.devtools.json"
           grep -F '"confirmed": true' "$snapshot_dir/ferro-sandbox-native-file-selection.devtools.json"
           grep -F '"ferro-picked-project"' "$snapshot_dir/ferro-sandbox-native-file-selection.devtools.json"
+          FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" FERRO_UI_TEST_WEATHER_FIXTURE=1 cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-weather-transfer.json --snapshot-dir "$snapshot_dir"
+          grep -F '"label": "weather.geocoding"' "$snapshot_dir/ferro-sandbox-native-weather-transfer.devtools.json"
+          grep -F '"media_type": "application/json"' "$snapshot_dir/ferro-sandbox-native-weather-transfer.devtools.json"
+          grep -F '"succeeded": true' "$snapshot_dir/ferro-sandbox-native-weather-transfer.devtools.json"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-persist.json
           test -d "$sandbox_root/.ferro-notebook/data.lilia"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-reopen.json

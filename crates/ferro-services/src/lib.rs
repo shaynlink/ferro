@@ -228,7 +228,7 @@ pub struct CacheEntry<T> {
 /// # Errors
 ///
 /// Returns cancellation, transport, or final response errors without hiding the last failure.
-pub fn execute_with_retry<T: HttpTransport>(
+pub fn execute_with_retry<T: HttpTransport + ?Sized>(
     transport: &T,
     request: &HttpRequest,
     policy: RetryPolicy,

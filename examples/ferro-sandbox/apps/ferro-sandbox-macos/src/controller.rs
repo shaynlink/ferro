@@ -413,6 +413,7 @@ impl NotebookController {
             &ns(SEARCH),
         );
         let field = search.searchField();
+        field.setAccessibilityIdentifier(Some(&ns(SEARCH)));
         field.setPlaceholderString(Some(&ns("Search")));
         // SAFETY: this controller implements `search:` and outlives the field.
         unsafe {

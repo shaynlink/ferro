@@ -1,0 +1,26 @@
+{
+  "name": "ferro-sandbox-native-weather-transfer",
+  "steps": [
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.weather" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "text": "Choose a Location" }
+    },
+    {
+      "action": "set_text",
+      "selector": { "id": "sandbox.search" },
+      "text": "Ferro"
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "text": "Ferro City" }
+    },
+    {
+      "action": "audit_accessibility",
+      "strict": false
+    }
+  ]
+}

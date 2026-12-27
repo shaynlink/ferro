@@ -28,9 +28,11 @@ use ferro_sdk::{
     AppEventProxy, KeyModifiers, Lifecycle, MenuItem, MenuSection, MenuShortcut, ShortcutKey,
     StandardEditAction, WindowDescriptor, WindowId,
 };
+#[cfg(debug_assertions)]
+use ferro_sdk::{FerroError, FerroErrorKind};
 use ferro_services::{
-    CachePolicy, CacheState, CancellationToken, HttpRequest, ReqwestTransport, RetryPolicy,
-    execute_with_retry,
+    CachePolicy, CacheState, CancellationToken, HttpRequest, HttpResponse, HttpTransport,
+    ReqwestTransport, RetryPolicy, execute_with_retry,
 };
 use ferro_storage::LiliaDocumentRepository;
 use objc2::rc::Retained;
@@ -70,6 +72,8 @@ const SEARCH_DEBOUNCE: Duration = Duration::from_millis(300);
 const WINDOW_HEIGHT: f64 = 720.0;
 /// Debug-only project root injected by native UI persistence tests.
 const UI_TEST_PROJECT_ROOT_ENV: &str = "FERRO_UI_TEST_PROJECT_ROOT";
+/// Debug-only weather response fixture used by native UI automation.
+const UI_TEST_WEATHER_FIXTURE_ENV: &str = "FERRO_UI_TEST_WEATHER_FIXTURE";
 
 fn no_folder() -> EmptyContent {
     EmptyContent {
@@ -150,7 +154,7 @@ struct NotebookHost {
     weather_repository: Option<LiliaDocumentRepository<WeatherRecord>>,
     /// Delivers worker-thread results back to the main thread.
     proxy: Option<AppEventProxy<Event>>,
-    transport: Option<Arc<ReqwestTransport>>,
+    transport: Option<Arc<dyn HttpTransport>>,
     /// Cloneable `DevTools` recorder handed to weather worker threads.
     network: Option<NetworkRecorder>,
     forecast_request: Option<CancellationToken>,
@@ -546,11 +550,50 @@ impl MacosHost<FerroSandbox> for NotebookHost {
 
 /// Performs HTTPS GETs for one worker job, sharing its transport and cancellation token.
 struct Fetcher {
-    transport: Option<Arc<ReqwestTransport>>,
+    transport: Option<Arc<dyn HttpTransport>>,
     network: Option<NetworkRecorder>,
     token: CancellationToken,
     /// Why no transport is available, reported by every request.
     error: String,
+}
+
+#[cfg(debug_assertions)]
+struct WeatherFixtureTransport;
+
+#[cfg(debug_assertions)]
+impl HttpTransport for WeatherFixtureTransport {
+    fn execute(&self, request: &HttpRequest) -> Result<HttpResponse, FerroError> {
+        if request.url.contains("geocoding-api.open-meteo.com") {
+            return Ok(HttpResponse {
+                status: 200,
+                headers: Default::default(),
+                body: br#"{
+                    "results": [{
+                        "name": "Ferro City",
+                        "admin1": "Testland",
+                        "country": "Fixture",
+                        "latitude": 48.8566,
+                        "longitude": 2.3522
+                    }]
+                }"#
+                .to_vec(),
+            });
+        }
+        Err(FerroError::new(
+            FerroErrorKind::Service,
+            format!("unexpected weather fixture request: {}", request.url),
+        ))
+    }
+}
+
+#[cfg(debug_assertions)]
+fn weather_fixture_enabled() -> bool {
+    std::env::var_os(UI_TEST_WEATHER_FIXTURE_ENV).is_some()
+}
+
+#[cfg(not(debug_assertions))]
+const fn weather_fixture_enabled() -> bool {
+    false
 }
 
 impl Fetcher {
@@ -708,6 +751,15 @@ impl NotebookHost {
                 return self.dispatch(job(&fetcher));
             }
         };
+        if weather_fixture_enabled() {
+            let fetcher = Fetcher {
+                transport: Some(transport),
+                network,
+                token,
+                error: String::new(),
+            };
+            return self.dispatch(job(&fetcher));
+        }
         let proxy = self
             .proxy
             .clone()
@@ -731,12 +783,26 @@ impl NotebookHost {
         });
     }
 
-    fn transport(&mut self) -> Result<Arc<ReqwestTransport>, String> {
+    fn transport(&mut self) -> Result<Arc<dyn HttpTransport>, String> {
         if let Some(transport) = &self.transport {
             return Ok(Arc::clone(transport));
         }
-        let transport =
-            Arc::new(ReqwestTransport::new(REQUEST_TIMEOUT).map_err(|error| error.to_string())?);
+        let transport: Arc<dyn HttpTransport> = {
+            #[cfg(debug_assertions)]
+            {
+                if weather_fixture_enabled() {
+                    Arc::new(WeatherFixtureTransport)
+                } else {
+                    Arc::new(
+                        ReqwestTransport::new(REQUEST_TIMEOUT).map_err(|error| error.to_string())?,
+                    )
+                }
+            }
+            #[cfg(not(debug_assertions))]
+            {
+                Arc::new(ReqwestTransport::new(REQUEST_TIMEOUT).map_err(|error| error.to_string())?)
+            }
+        };
         self.transport = Some(Arc::clone(&transport));
         Ok(transport)
     }
