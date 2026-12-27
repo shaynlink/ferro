@@ -67,6 +67,11 @@ FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui \
   --snapshot-dir /tmp/ferro-sandbox-pages --snapshot-every-step
 ```
 
+`native-file-selection.json` covers the folder-selection callback and asserts that the snapshot
+contains only the selected folder name. In debug builds,
+`FERRO_UI_TEST_OPEN_PANEL_PATH=/path/to/folder` supplies a deterministic panel result; release
+builds always show the real `NSOpenPanel`.
+
 The window follows Apple's Liquid Glass guidance and relies on native AppKit components for it:
 
 - a three-column `NSSplitViewController` whose sidebar floats on system glass, with the attached

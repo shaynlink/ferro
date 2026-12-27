@@ -79,3 +79,5 @@ macOS CI additionally runs `native-pages.json` against an attached temporary pro
 the Project, Weather and Visualizer route snapshots after their live sidebar transitions, then
 checks the route reported by `/app`. Together the scenarios cover native notes persistence and
 each Sandbox page without relying on an external weather service or screen-recording permission.
+It also runs `native-file-selection.json` with a debug-only deterministic `NSOpenPanel` result,
+verifying that the DevTools snapshot records the confirmed folder selection by basename only.

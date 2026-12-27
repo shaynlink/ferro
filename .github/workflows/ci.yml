@@ -51,6 +51,12 @@ jobs:
           grep -F '"route": "Project"' "$snapshot_dir/ferro-sandbox-native-pages.step-00.devtools.json"
           grep -F '"route": "Weather"' "$snapshot_dir/ferro-sandbox-native-pages.step-01.devtools.json"
           grep -F '"route": "Visualizer"' "$snapshot_dir/ferro-sandbox-native-pages.step-02.devtools.json"
+          picked_root="$RUNNER_TEMP/ferro-picked-project"
+          mkdir -p "$picked_root"
+          FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" FERRO_UI_TEST_OPEN_PANEL_PATH="$picked_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-file-selection.json --snapshot-dir "$snapshot_dir"
+          grep -F '"mode": "folder"' "$snapshot_dir/ferro-sandbox-native-file-selection.devtools.json"
+          grep -F '"confirmed": true' "$snapshot_dir/ferro-sandbox-native-file-selection.devtools.json"
+          grep -F '"ferro-picked-project"' "$snapshot_dir/ferro-sandbox-native-file-selection.devtools.json"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-persist.json
           test -d "$sandbox_root/.ferro-notebook/data.lilia"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-reopen.json

@@ -290,29 +290,31 @@ impl<E: 'static> MacosCapabilities<E> {
 
     /// Opens a native panel and dispatches its result as an application event.
     pub fn open(&self, mode: OpenPanelMode, map_result: impl FnOnce(FileDialogResult) -> E) {
-        let panel = NSOpenPanel::openPanel(self.main_thread);
-        match mode {
-            OpenPanelMode::Files { multiple } => {
-                panel.setCanChooseFiles(true);
-                panel.setCanChooseDirectories(false);
-                panel.setAllowsMultipleSelection(multiple);
+        let result = automation_open_panel_result().unwrap_or_else(|| {
+            let panel = NSOpenPanel::openPanel(self.main_thread);
+            match mode {
+                OpenPanelMode::Files { multiple } => {
+                    panel.setCanChooseFiles(true);
+                    panel.setCanChooseDirectories(false);
+                    panel.setAllowsMultipleSelection(multiple);
+                }
+                OpenPanelMode::Folder => {
+                    panel.setCanChooseFiles(false);
+                    panel.setCanChooseDirectories(true);
+                    panel.setAllowsMultipleSelection(false);
+                }
             }
-            OpenPanelMode::Folder => {
-                panel.setCanChooseFiles(false);
-                panel.setCanChooseDirectories(true);
-                panel.setAllowsMultipleSelection(false);
+            if panel.runModal() == NSModalResponseOK {
+                let paths = panel
+                    .URLs()
+                    .iter()
+                    .filter_map(|url| url.path().map(|path| PathBuf::from(path.to_string())))
+                    .collect();
+                FileDialogResult::Selected(paths)
+            } else {
+                FileDialogResult::Cancelled
             }
-        }
-        let result = if panel.runModal() == NSModalResponseOK {
-            let paths = panel
-                .URLs()
-                .iter()
-                .filter_map(|url| url.path().map(|path| PathBuf::from(path.to_string())))
-                .collect();
-            FileDialogResult::Selected(paths)
-        } else {
-            FileDialogResult::Cancelled
-        };
+        });
         if let Ok(mut devtools) = self.devtools.lock() {
             let mode = match mode {
                 OpenPanelMode::Files { multiple: true } => "files-multiple",
@@ -581,6 +583,21 @@ impl<E: 'static> MacosCapabilities<E> {
             );
         }
     }
+}
+
+/// Supplies a selected path to debug-only native UI automation without presenting a modal panel.
+///
+/// The production runtime always presents `NSOpenPanel`; this narrow hook exists so an end-to-end
+/// scenario can exercise the same result dispatch and `DevTools` recording path in CI.
+#[cfg(debug_assertions)]
+fn automation_open_panel_result() -> Option<FileDialogResult> {
+    std::env::var_os("FERRO_UI_TEST_OPEN_PANEL_PATH")
+        .map(|path| FileDialogResult::Selected(vec![PathBuf::from(path)]))
+}
+
+#[cfg(not(debug_assertions))]
+fn automation_open_panel_result() -> Option<FileDialogResult> {
+    None
 }
 
 /// Validates whether `url` is safe to pass to `NSWorkspace::openURL`.
