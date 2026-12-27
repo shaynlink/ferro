@@ -21,7 +21,7 @@ pub use profiler::{
 };
 pub use server::{
     BinaryTransferSnapshot, DevToolsDiscovery, DevToolsState, FileSelectionSnapshot,
-    LocalDevToolsServer, QueuedUiAction, WakeCallback,
+    LocalDevToolsServer, QueuedUiAction, ReplayScenario, WakeCallback,
 };
 pub use telemetry::{
     CpuTelemetry, DiskIoTelemetry, GpuTelemetry, MemoryTelemetry, NetworkInterfaceTelemetry,
