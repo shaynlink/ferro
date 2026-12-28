@@ -22,6 +22,13 @@ Ferro includes an integrated developer toolchain across `ferro-devtools`, `ferro
 - `ferro debug inspect [--bundle <path> | --project <path>]`: inspects `Info.plist`, Mach-O architectures (`lipo`), linked libraries (`otool -L`), bundle footprint, and `codesign` status.
 - `ferro debug logs [--app <name>] [--system-log] [--last 10m]`: inspects `.ips`/`.crash` reports and macOS unified logs.
 - `ferro debug state [--url <url> | --pid <pid>]`: reads live reducer state and event trace from `/trace`.
+- `ferro debug performance [--url <url> | --pid <pid>] [--json]`: reads the combined profiler,
+  network and live hardware snapshot from `/performance`.
+- **Replay UI opt-in**: start *Replay Recording* in the loopback dashboard, exercise the UI through
+  DevTools actions, then stop recording. Export the resulting portable scenario with
+  `ferro debug replay --pid <pid> --output tests/replay.json` (or `--url`), and rerun it with
+  `ferro test ui --project <project> --launch --scenario tests/replay.json`. Recording is off by
+  default because replay actions can include text entered through UI automation.
 
 ## Profiling (`ferro profile` & `ferro_devtools::Profiler`)
 
@@ -56,25 +63,38 @@ Ferro includes an integrated developer toolchain across `ferro-devtools`, `ferro
 - `ferro-testkit::TestApp`: deterministic headless reducer/lifecycle driver with time-travel assertions.
 - `ferro-testkit::UiTree`, `UiAction`, `AutomationScenario`, `AutomationReport`: UI hierarchy representation, accessibility auditor (`missing-label`, `duplicate-id`, `zero-frame`, `small-hit-target`), and JUnit XML reporting.
 - `ferro-macos-runtime::ui_inspector`: walks live `NSWindow` / `NSView` / `NSControl` hierarchies, virtual `NSTableView` rows, and the app menu bar. It executes view, table-row and menu `Click`, `SetText`, `ResizeWindow`, and assertions on the AppKit main thread.
-- `GET /snapshot`: produces one coherent JSON artifact containing the app snapshot, UI tree, recent native file-selection metadata (basenames only), binary/stream summaries, and live GPU/RAM/process telemetry. `ferro test ui --launch --snapshot-dir artifacts` saves it after a successful scenario and rejects snapshots without both GPU and RAM telemetry.
+- `GET /snapshot`: produces one coherent JSON artifact containing the app snapshot, UI tree, recent native file-selection metadata (basenames only), binary/stream summaries, and live GPU/RAM/process telemetry. `ferro test ui --launch --snapshot-dir artifacts` saves it after a successful scenario and rejects snapshots without both GPU and RAM telemetry. Add `--snapshot-every-step` to capture the confirmed DevTools state after every mutating live action instead of a redundant final capture.
 - `POST /ui/action`: an action transaction. It completes only after the macOS runtime has drained work triggered by the action and captured its post-action `UiTree`; the response body is that confirmed snapshot. Live runners therefore do not rely on fixed action delays.
 - `ferro test unit [--nextest] [--junit out.xml]`: runs Cargo tests or `cargo-nextest`.
-- `ferro test ui [--tree tree.json | --launch] [--scenario s.json] [--strict-a11y] [--screenshot-dir dir] [--snapshot-dir dir] [--junit out.xml]`: runs offline or live macOS UI automation & accessibility audits.
+- `ferro test ui [--tree tree.json | --launch] [--scenario s.json] [--strict-a11y] [--screenshot-dir dir] [--snapshot-dir dir] [--snapshot-every-step] [--junit out.xml]`: runs offline or live macOS UI automation & accessibility audits.
 - `ferro ci check [--github-annotations] [--summary-file md] [--json]` & `ferro ci init`: runs manifest, `fmt`, `clippy`, `test`, and bundle checks or generates `.github/workflows/ferro-ci.yml`.
 - `cargo run -p xtask -- ci|check|smoke|audit`: repository-wide CI, doc, policy audit, and smoke automation.
 
 ### Native macOS smoke coverage
 
-The Ferro Sandbox sample (`examples/project-notebook`) is the maintained live-AppKit automation fixture. It
+The Ferro Sandbox sample (`examples/ferro-sandbox`) is the maintained live-AppKit automation fixture. It
 creates a note, finds the native title editor by its accessibility identifier,
 edits it, and verifies the resulting UI value:
 
 ```sh
-cargo run -p ferro -- test ui --project examples/project-notebook --launch \
-  --scenario examples/project-notebook/tests/native-edit.json \
+cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch \
+  --scenario examples/ferro-sandbox/tests/native-edit.json \
   --snapshot-dir /tmp/ferro-sandbox-snapshots
 ```
 
-This scenario runs in macOS CI and exercises the loopback DevTools endpoint,
-the main-thread AppKit inspector, and Ferro Sandbox's native controls. Its `/app` snapshot also
-keeps the LiliaDB, weather, and visualizer surfaces observable to DevTools.
+macOS CI additionally runs `native-pages.json` against an attached temporary project. It captures
+the Project, Weather and Visualizer route snapshots after their live sidebar transitions, then
+checks the route reported by `/app`. Together the scenarios cover native notes persistence and
+each Sandbox page without relying on an external weather service or screen-recording permission.
+It also runs `native-file-selection.json` with a debug-only deterministic `NSOpenPanel` result,
+verifying that the DevTools snapshot records the confirmed folder selection by basename only.
+`native-weather-transfer.json` uses a debug-only weather transport fixture to verify the native
+search UI and `weather.geocoding` binary-transfer metadata without an external network dependency.
+`native-weather-forecast-failure.json` uses the same fixture to verify the visible weather recovery
+state and failed `weather.forecast` transfer metadata after a selected location cannot load.
+`native-visualizer-capture.json` similarly verifies the visualizer capture lifecycle with a
+debug-only successful outcome; it deliberately does not simulate or bypass ScreenCaptureKit
+permission.
+`native-visualizer-stop.json` verifies that navigating away from Visualizer stops that capture.
+`native-visualizer-capture-failure.json` verifies the visible recovery state after a deterministic
+debug-only capture failure. It does not open System Settings or alter ScreenCaptureKit permission.

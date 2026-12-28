@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use ferro_testkit::UiTree;
+use ferro_testkit::{UiAction, UiTree};
 use serde::{Deserialize, Serialize};
 
 use crate::debug::DebugSession;
@@ -40,6 +40,19 @@ pub struct DevToolsState {
     pub terminate_requests: u64,
     /// Queued UI actions awaiting execution on the native UI thread.
     pub pending_actions: Vec<QueuedUiAction>,
+    /// Whether successful UI actions should be retained as a portable replay scenario.
+    pub replay_recording: bool,
+    /// Successful UI mutations captured while [`Self::replay_recording`] is enabled.
+    pub recorded_ui_actions: Vec<UiAction>,
+}
+
+/// Portable, opt-in capture of UI mutations that can be reused as a Ferro UI scenario.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReplayScenario {
+    /// Stable name suitable for writing directly to a `.json` scenario file.
+    pub name: String,
+    /// Ordered successful UI mutations submitted through the loopback `DevTools` endpoint.
+    pub steps: Vec<UiAction>,
 }
 
 /// Privacy-preserving result of a native open or save panel.
@@ -118,6 +131,8 @@ impl DevToolsState {
             reload_requests: 0,
             terminate_requests: 0,
             pending_actions: Vec::new(),
+            replay_recording: false,
+            recorded_ui_actions: Vec::new(),
         }
     }
 
@@ -148,6 +163,41 @@ impl DevToolsState {
         }
         self.binary_transfers.push(transfer);
     }
+
+    /// Starts a fresh opt-in UI replay recording.
+    pub fn start_replay_recording(&mut self) {
+        self.recorded_ui_actions.clear();
+        self.replay_recording = true;
+    }
+
+    /// Stops replay recording while retaining the captured scenario for export.
+    pub const fn stop_replay_recording(&mut self) {
+        self.replay_recording = false;
+    }
+
+    /// Produces a scenario compatible with `ferro test ui --scenario`.
+    #[must_use]
+    pub fn replay_scenario(&self) -> ReplayScenario {
+        ReplayScenario {
+            name: format!("{}-devtools-replay", scenario_name(self.debug.app_id())),
+            steps: self.recorded_ui_actions.clone(),
+        }
+    }
+}
+
+fn scenario_name(app_id: &str) -> String {
+    app_id
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .trim_matches('-')
+        .to_owned()
 }
 
 /// Optional callback invoked on the main loop when `/dev/reload` or `/ui/action` arrives.
@@ -299,6 +349,29 @@ fn route_request(
             let guard = lock_state(state)?;
             ("200 OK", "application/json", guard.debug.to_json_pretty())
         }
+        ("GET", "/replay") => {
+            let guard = lock_state(state)?;
+            (
+                "200 OK",
+                "application/json",
+                serde_json::to_string_pretty(&guard.replay_scenario())
+                    .unwrap_or_else(|_| "{}".to_owned()),
+            )
+        }
+        ("GET", "/performance") => {
+            let telemetry = collector.collect(Some(std::process::id()), Duration::ZERO);
+            let guard = lock_state(state)?;
+            (
+                "200 OK",
+                "application/json",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "profile": guard.profiler.summarize(),
+                    "network": guard.network.summary(),
+                    "telemetry": telemetry,
+                }))
+                .unwrap_or_else(|_| "{}".to_owned()),
+            )
+        }
         ("GET", "/app") => {
             let guard = lock_state(state)?;
             (
@@ -340,9 +413,11 @@ fn route_request(
                 serde_json::to_string_pretty(&snapshot).unwrap_or_else(|_| "{}".to_owned()),
             )
         }
-        ("GET", "/ui") | ("POST", "/ui/action" | "/dev/reload" | "/dev/terminate") => {
-            serve_control_route(method, path, body, state, on_wake)?
-        }
+        ("GET", "/ui")
+        | (
+            "POST",
+            "/ui/action" | "/replay/start" | "/replay/stop" | "/dev/reload" | "/dev/terminate",
+        ) => serve_control_route(method, path, body, state, on_wake)?,
         _ => (
             "404 Not Found",
             "application/json",
@@ -443,11 +518,20 @@ fn serve_control_route(
         drop(guard);
         wake();
         return Ok(match response.recv_timeout(Duration::from_secs(5)) {
-            Ok(Ok(tree)) => (
-                "200 OK",
-                "application/json",
-                serde_json::to_string_pretty(&tree).unwrap_or_else(|_| "{}".to_owned()),
-            ),
+            Ok(Ok(tree)) => {
+                if guard_recorded_ui_action(state, body.trim()).is_err() {
+                    return Ok((
+                        "500 Internal Server Error",
+                        "application/json",
+                        "{\"error\":\"DevTools state lock poisoned\"}".to_owned(),
+                    ));
+                }
+                (
+                    "200 OK",
+                    "application/json",
+                    serde_json::to_string_pretty(&tree).unwrap_or_else(|_| "{}".to_owned()),
+                )
+            }
             Ok(Err(error)) => (
                 "422 Unprocessable Content",
                 "application/json",
@@ -459,6 +543,23 @@ fn serve_control_route(
                 "{\"error\":\"native UI action was not completed within 5 seconds\"}".to_owned(),
             ),
         });
+    }
+    if path == "/replay/start" {
+        guard.start_replay_recording();
+        return Ok((
+            "200 OK",
+            "application/json",
+            "{\"recording\":true,\"steps\":0}".to_owned(),
+        ));
+    }
+    if path == "/replay/stop" {
+        guard.stop_replay_recording();
+        let steps = guard.recorded_ui_actions.len();
+        return Ok((
+            "200 OK",
+            "application/json",
+            format!("{{\"recording\":false,\"steps\":{steps}}}"),
+        ));
     }
     if path == "/dev/terminate" {
         guard.terminate_requests += 1;
@@ -486,6 +587,19 @@ fn serve_control_route(
     ))
 }
 
+fn guard_recorded_ui_action(state: &Arc<Mutex<DevToolsState>>, raw_action: &str) -> Result<(), ()> {
+    let action = serde_json::from_str::<UiAction>(raw_action).map_err(|_| ())?;
+    let mut guard = state.lock().map_err(|_| ())?;
+    if guard.replay_recording {
+        const MAX_REPLAY_ACTIONS: usize = 1_000;
+        if guard.recorded_ui_actions.len() == MAX_REPLAY_ACTIONS {
+            guard.recorded_ui_actions.remove(0);
+        }
+        guard.recorded_ui_actions.push(action);
+    }
+    Ok(())
+}
+
 fn render_dashboard_html() -> String {
     r#"<!doctype html>
 <html lang="en">
@@ -504,13 +618,14 @@ fn render_dashboard_html() -> String {
 </head>
 <body>
 <h1>Ferro DevTools Inspector</h1>
-<p><button onclick="refreshAll()">Refresh</button> <button onclick="captureSnapshot()">Capture Snapshot</button> <button onclick="triggerReload()">Trigger Hot Reload</button></p>
+<p><button onclick="refreshAll()">Refresh</button> <button onclick="captureSnapshot()">Capture Snapshot</button> <button onclick="triggerReload()">Trigger Hot Reload</button> <button onclick="startReplay()">Start Replay Recording</button> <button onclick="stopReplay()">Stop & Download Replay</button></p>
 <div class="grid">
   <div class="card"><h2>Sandbox State</h2><pre id="app">Loading…</pre></div>
   <div class="card"><h2>Unified Snapshot</h2><pre id="snapshot">Loading…</pre></div>
   <div class="card"><h2>System & Hardware Telemetry</h2><pre id="telemetry">Loading…</pre></div>
   <div class="card"><h2>State & Event Trace</h2><pre id="trace">Loading…</pre></div>
   <div class="card"><h2>Profiler Summary</h2><pre id="profile">Loading…</pre></div>
+  <div class="card"><h2>Performance Lab</h2><pre id="performance">Loading…</pre></div>
   <div class="card"><h2>Network Inspector</h2><pre id="network">Loading…</pre></div>
   <div class="card"><h2>UI Tree</h2><pre id="ui">Loading…</pre></div>
 </div>
@@ -528,6 +643,7 @@ function refreshAll() {
   fetchText('/telemetry', 'telemetry');
   fetchText('/trace', 'trace');
   fetchText('/profile', 'profile');
+  fetchText('/performance', 'performance');
   fetchText('/network', 'network');
   fetchText('/ui', 'ui');
 }
@@ -535,6 +651,18 @@ function captureSnapshot() { fetchText('/snapshot', 'snapshot'); }
 async function triggerReload() {
   await fetch('/dev/reload', { method: 'POST' });
   refreshAll();
+}
+async function startReplay() {
+  await fetch('/replay/start', { method: 'POST' });
+}
+async function stopReplay() {
+  await fetch('/replay/stop', { method: 'POST' });
+  const replay = await fetch('/replay').then((response) => response.text());
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([replay], { type: 'application/json' }));
+  link.download = 'ferro-devtools-replay.json';
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 refreshAll();
 setInterval(refreshAll, 2000);
@@ -673,6 +801,21 @@ mod tests {
     }
 
     #[test]
+    fn performance_endpoint_combines_live_metrics() {
+        let state = Arc::new(Mutex::new(DevToolsState::new("Atlas", "dev.ferro.atlas")));
+        let mut server = LocalDevToolsServer::start(0, state, None).expect("start devtools server");
+        let performance = http_get(
+            server.addr(),
+            "GET /performance HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
+        assert!(performance.contains("200 OK"));
+        assert!(performance.contains("\"telemetry\""));
+        assert!(performance.contains("\"profile\""));
+        assert!(performance.contains("\"network\""));
+        server.stop();
+    }
+
+    #[test]
     fn ui_action_returns_the_snapshot_confirmed_by_the_native_runtime() {
         let state = Arc::new(Mutex::new(DevToolsState::new("Atlas", "dev.ferro.atlas")));
         let state_for_wake = Arc::clone(&state);
@@ -703,6 +846,11 @@ mod tests {
         .expect("start devtools server");
 
         let body = r#"{"action":"set_text","selector":{"id":"editor.title"},"text":"Updated"}"#;
+        let started = http_get(
+            server.addr(),
+            "POST /replay/start HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n",
+        );
+        assert!(started.contains("\"recording\":true"));
         let response = http_get(
             server.addr(),
             &format!(
@@ -712,6 +860,19 @@ mod tests {
         );
         assert!(response.contains("200 OK"));
         assert!(response.contains("\"value\": \"Updated\""));
+
+        let stopped = http_get(
+            server.addr(),
+            "POST /replay/stop HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n",
+        );
+        assert!(stopped.contains("\"recording\":false"));
+        assert!(stopped.contains("\"steps\":1"));
+        let replay = http_get(
+            server.addr(),
+            "GET /replay HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
+        assert!(replay.contains("\"name\": \"dev-ferro-atlas-devtools-replay\""));
+        assert!(replay.contains("\"action\": \"set_text\""));
 
         server.stop();
     }

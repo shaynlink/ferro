@@ -77,7 +77,7 @@ ferro CLI and project manifests ---- ferro-devtools
 - `ferro-devtools` provides diagnostics, profiling, network inspection, hardware telemetry and a
   loopback-only DevTools server. The macOS runtime links it, but its server and HUD stay inactive
   unless `FERRO_DEVTOOLS=1` or `FERRO_DEVTOOLS_PORT` is set (as `ferro dev` does).
-- `examples/project-notebook` is a complete application built through the public CLI and SDK. It
+- `examples/ferro-sandbox` is a complete application built through the public CLI and SDK. It
   is excluded from the framework workspace so it exercises Ferro as an external project would.
 - `apps/ferro-*` are target-host experiments and reference runtimes, not Ferro's end-user
   application. They may depend on shared crates; they never depend on one another.

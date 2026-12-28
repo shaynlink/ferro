@@ -1,0 +1,12 @@
+{
+  "name": "ferro-sandbox-native-weather-forecast-retry",
+  "steps": [
+    { "action": "click", "selector": { "id": "sandbox.route.weather" } },
+    { "action": "set_text", "selector": { "id": "sandbox.search" }, "text": "Ferro" },
+    { "action": "click", "selector": { "text": "Ferro City" } },
+    { "action": "assert_visible", "selector": { "text": "Weather Unavailable" } },
+    { "action": "click", "selector": { "text": "Try Again" } },
+    { "action": "assert_visible", "selector": { "text": "Cloudy" } },
+    { "action": "audit_accessibility", "strict": false }
+  ]
+}

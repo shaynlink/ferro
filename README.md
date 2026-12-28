@@ -49,7 +49,7 @@ executable target; the APIs below are usable today but may still change before `
 | Distribution | Debug/Release `.app` bundles, keychain signing, Developer ID DMG/ZIP for Apple Silicon with notarization |
 | Developer tools | Hot reload, time-travel state, profiler and flamegraphs, network inspector with HAR export, hardware telemetry, UI automation and accessibility audits |
 | Windows / Linux | Declarable targets and CI quality gates; native runtimes not yet implemented |
-| Example | [`examples/project-notebook`](examples/project-notebook) — Ferro Sandbox, an end-to-end native macOS integration app built through the CLI |
+| Example | [`examples/ferro-sandbox`](examples/ferro-sandbox) — Ferro Sandbox, an end-to-end native macOS integration app built through the CLI |
 
 The repository's `apps/ferro-macos` AppKit host and workspace catalogue are reference/prototyping
 code. They do not define Ferro's product model or public API.
@@ -78,7 +78,7 @@ tools/
   ferro-cli/           the `ferro` developer CLI
   xtask/               repository CI, policy audit and smoke automation
 examples/
-  project-notebook/    Ferro Sandbox end-to-end macOS integration app
+  ferro-sandbox/    Ferro Sandbox end-to-end macOS integration app
 docs/
   framework.md         developer-platform model and roadmap
   architecture.md      package and target boundaries
@@ -121,7 +121,7 @@ cargo run -p ferro -- ci check --project /tmp/atlas
 cargo run -p xtask -- ci
 
 # Run the end-to-end example application.
-cargo run -p ferro -- run --project examples/project-notebook
+cargo run -p ferro -- run --project examples/ferro-sandbox
 
 # Launch the repository's AppKit reference host (not a Ferro application template).
 cargo run -p ferro-macos

@@ -80,8 +80,8 @@ build), `signing_identity`, `icon` and `resources_dir`. Unknown fields and unkno
 rejected so every Ferro tool interprets the project consistently. See
 [the macOS distribution guide](macos-distribution.md) for a complete schema-2 example.
 
-[`examples/project-notebook`](../examples/project-notebook) is the reference project: a portable
-core crate and a native AppKit host, run with `ferro run --project examples/project-notebook`.
+[`examples/ferro-sandbox`](../examples/ferro-sandbox) is the reference project: a portable
+core crate and a native AppKit host, run with `ferro run --project examples/ferro-sandbox`.
 
 `ferro init` defaults to macOS and derives an identifier of the form
 `dev.ferro.<slug>`. Use `--id` before distribution to provide an application-owned identifier.

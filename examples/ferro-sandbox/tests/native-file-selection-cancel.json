@@ -1,0 +1,21 @@
+{
+  "name": "ferro-sandbox-native-file-selection-cancel",
+  "steps": [
+    {
+      "action": "assert_visible",
+      "selector": { "text": "New Note" }
+    },
+    {
+      "action": "click",
+      "selector": { "text": "Open Project Folder…" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "text": "New Note" }
+    },
+    {
+      "action": "audit_accessibility",
+      "strict": false
+    }
+  ]
+}

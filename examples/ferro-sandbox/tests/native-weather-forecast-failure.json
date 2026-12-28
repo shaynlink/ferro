@@ -1,0 +1,35 @@
+{
+  "name": "ferro-sandbox-native-weather-forecast-failure",
+  "steps": [
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.weather" }
+    },
+    {
+      "action": "set_text",
+      "selector": { "id": "sandbox.search" },
+      "text": "Ferro"
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "text": "Ferro City" }
+    },
+    {
+      "action": "click",
+      "selector": { "text": "Ferro City" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "text": "Weather Unavailable" }
+    },
+    {
+      "action": "assert_text_contains",
+      "selector": { "text": "fixture forecast unavailable" },
+      "expected": "fixture forecast unavailable"
+    },
+    {
+      "action": "audit_accessibility",
+      "strict": false
+    }
+  ]
+}

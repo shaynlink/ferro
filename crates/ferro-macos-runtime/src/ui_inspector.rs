@@ -5,8 +5,8 @@ use ferro_testkit::{UiAction, UiNode, UiRect, UiRole, UiSelector, UiTree};
 use objc2::Message;
 use objc2_app_kit::{
     NSAccessibility, NSApplication, NSButton, NSControl, NSControlTextDidChangeNotification,
-    NSMenu, NSMenuItem, NSScrollView, NSTableView, NSTextDidChangeNotification, NSTextField,
-    NSTextView, NSView, NSWindow,
+    NSMenu, NSMenuItem, NSScrollView, NSSearchToolbarItem, NSTableView,
+    NSTextDidChangeNotification, NSTextField, NSTextView, NSToolbar, NSView, NSWindow,
 };
 use objc2_foundation::{MainThreadMarker, NSIndexSet, NSNotificationCenter, NSSize, NSString};
 
@@ -33,6 +33,9 @@ pub fn capture_ui_tree(app_name: &str, window_id: &WindowId, window: &NSWindow) 
     if let Some(content) = window.contentView() {
         root.children.push(capture_view_node(&content, true));
     }
+    if let Some(toolbar) = window.toolbar() {
+        root.children.push(capture_toolbar_node(&toolbar));
+    }
     if let Some(main_thread) = MainThreadMarker::new()
         && let Some(menu) = NSApplication::sharedApplication(main_thread).mainMenu()
     {
@@ -44,6 +47,22 @@ pub fn capture_ui_tree(app_name: &str, window_id: &WindowId, window: &NSWindow) 
         window_id: window_id.as_str().to_owned(),
         root,
     }
+}
+
+fn capture_toolbar_node(toolbar: &NSToolbar) -> UiNode {
+    let mut node = UiNode::new("NSToolbar", UiRole::View, UiRect::default())
+        .with_id("toolbar")
+        .with_visible(toolbar.isVisible());
+    for item in toolbar.items() {
+        let visible = toolbar.isVisible() && item.isVisible();
+        if let Some(search) = item.downcast_ref::<NSSearchToolbarItem>() {
+            node.children
+                .push(capture_view_node(&search.searchField(), visible));
+        } else if let Some(view) = item.view() {
+            node.children.push(capture_view_node(&view, visible));
+        }
+    }
+    node
 }
 
 fn capture_menu_node(menu: &NSMenu, id: &str) -> UiNode {
@@ -192,7 +211,9 @@ pub fn execute_ui_action(
                 table.selectRowIndexes_byExtendingSelection(&indexes, false);
                 return Ok("selected table row".to_owned());
             }
-            if let Some(target) = find_matching_view(&content, selector) {
+            if let Some(target) = find_matching_view(&content, selector)
+                .or_else(|| find_matching_toolbar_view(window, selector))
+            {
                 let control = target
                     .downcast_ref::<NSControl>()
                     .ok_or_else(|| "matched view is not an NSControl".to_owned())?;
@@ -210,6 +231,7 @@ pub fn execute_ui_action(
                 .contentView()
                 .ok_or_else(|| "window has no content view".to_owned())?;
             let target = find_matching_view(&content, selector)
+                .or_else(|| find_matching_toolbar_view(window, selector))
                 .ok_or_else(|| format!("UI element matching {selector:?} not found"))?;
             if let Some(field) = target.downcast_ref::<NSTextField>() {
                 field.setStringValue(&NSString::from_str(text));
@@ -221,6 +243,20 @@ pub fn execute_ui_action(
                         NSControlTextDidChangeNotification,
                         Some(field),
                     );
+                }
+                if let Some(action) = field.action()
+                    && let Some(main_thread) = MainThreadMarker::new()
+                {
+                    let application = NSApplication::sharedApplication(main_thread);
+                    // SAFETY: the action and target are supplied by the live text field and
+                    // dispatched by AppKit on its main thread with the field as sender.
+                    unsafe {
+                        application.sendAction_to_from(
+                            action,
+                            field.target().as_deref(),
+                            Some(field),
+                        );
+                    }
                 }
                 return Ok("updated text field".to_owned());
             }
@@ -367,6 +403,28 @@ fn find_matching_view(view: &NSView, selector: &UiSelector) -> Option<objc2::rc:
     }
     for subview in view.subviews() {
         if let Some(found) = find_matching_view(&subview, selector) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_matching_toolbar_view(
+    window: &NSWindow,
+    selector: &UiSelector,
+) -> Option<objc2::rc::Retained<NSView>> {
+    let toolbar = window.toolbar()?;
+    for item in toolbar.items() {
+        if !item.isVisible() {
+            continue;
+        }
+        if let Some(search) = item.downcast_ref::<NSSearchToolbarItem>() {
+            if let Some(found) = find_matching_view(&search.searchField(), selector) {
+                return Some(found);
+            }
+        } else if let Some(view) = item.view()
+            && let Some(found) = find_matching_view(&view, selector)
+        {
             return Some(found);
         }
     }
