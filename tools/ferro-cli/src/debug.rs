@@ -1,5 +1,6 @@
 //! Developer debugging commands (`launch`, `attach`, `inspect`, `logs`, `state`).
 
+use std::fs;
 use std::path::PathBuf;
 use std::process::Command as ProcessCommand;
 
@@ -78,6 +79,18 @@ pub(crate) enum DebugCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Export an opt-in `DevTools` UI replay capture as a reusable automation scenario.
+    Replay {
+        /// Output path for the JSON `AutomationScenario`.
+        #[arg(long)]
+        output: PathBuf,
+        /// Explicit loopback `DevTools` URL (e.g. `http://127.0.0.1:51234`).
+        #[arg(long)]
+        url: Option<String>,
+        /// Process ID of a running Ferro app with `DevTools` enabled.
+        #[arg(long)]
+        pid: Option<u32>,
+    },
 }
 
 pub(crate) fn run(command: DebugCommand) -> Result<(), String> {
@@ -101,7 +114,38 @@ pub(crate) fn run(command: DebugCommand) -> Result<(), String> {
             json,
         } => inspect_logs(app.as_deref(), limit, system_log, &last, json),
         DebugCommand::State { url, pid, json } => inspect_live_state(url.as_deref(), pid, json),
+        DebugCommand::Replay { output, url, pid } => export_replay(&output, url.as_deref(), pid),
     }
+}
+
+fn export_replay(
+    output: &std::path::Path,
+    url: Option<&str>,
+    pid: Option<u32>,
+) -> Result<(), String> {
+    let base = resolve_devtools_url(url, pid)?;
+    let body = http_get_text(&base, "/replay")?;
+    let replay: ferro_devtools::ReplayScenario = serde_json::from_str(&body)
+        .map_err(|error| format!("invalid DevTools replay response: {error}"))?;
+    if let Some(parent) = output
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
+    }
+    fs::write(
+        output,
+        serde_json::to_string_pretty(&replay)
+            .map_err(|error| format!("could not encode replay scenario: {error}"))?,
+    )
+    .map_err(|error| format!("could not write {}: {error}", output.display()))?;
+    println!(
+        "Exported {} replay action(s) to {}",
+        replay.steps.len(),
+        output.display()
+    );
+    Ok(())
 }
 
 fn launch_debug(
