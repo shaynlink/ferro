@@ -585,12 +585,15 @@ impl<E: 'static> MacosCapabilities<E> {
     }
 }
 
-/// Supplies a selected path to debug-only native UI automation without presenting a modal panel.
+/// Supplies a panel result to debug-only native UI automation without presenting a modal panel.
 ///
 /// The production runtime always presents `NSOpenPanel`; this narrow hook exists so an end-to-end
 /// scenario can exercise the same result dispatch and `DevTools` recording path in CI.
 #[cfg(debug_assertions)]
 fn automation_open_panel_result() -> Option<FileDialogResult> {
+    if std::env::var_os("FERRO_UI_TEST_OPEN_PANEL_CANCEL").is_some() {
+        return Some(FileDialogResult::Cancelled);
+    }
     std::env::var_os("FERRO_UI_TEST_OPEN_PANEL_PATH")
         .map(|path| FileDialogResult::Selected(vec![PathBuf::from(path)]))
 }
