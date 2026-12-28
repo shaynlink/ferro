@@ -275,6 +275,10 @@ impl<E: 'static> MacosCapabilities<E> {
         accept_label: &str,
         cancel_label: &str,
     ) -> Confirmation {
+        #[cfg(debug_assertions)]
+        if std::env::var_os("FERRO_UI_TEST_CONFIRM_ACCEPT").is_some() {
+            return Confirmation::Accepted;
+        }
         let alert = NSAlert::init(NSAlert::alloc(self.main_thread));
         alert.setAlertStyle(NSAlertStyle::Warning);
         alert.setMessageText(&NSString::from_str(title));

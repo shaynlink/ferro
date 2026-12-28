@@ -1,0 +1,11 @@
+{
+  "name": "ferro-sandbox-native-delete-note",
+  "steps": [
+    { "action": "click", "selector": { "text": "New Note" } },
+    { "action": "set_text", "selector": { "id": "sandbox.editor.title" }, "text": "Disposable native note" },
+    { "action": "click", "selector": { "text": "Save" } },
+    { "action": "click", "selector": { "text": "Delete" } },
+    { "action": "assert_visible", "selector": { "text": "New Note" } },
+    { "action": "audit_accessibility", "strict": false }
+  ]
+}
