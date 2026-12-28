@@ -88,5 +88,6 @@ state and failed `weather.forecast` transfer metadata after a selected location 
 `native-visualizer-capture.json` similarly verifies the visualizer capture lifecycle with a
 debug-only successful outcome; it deliberately does not simulate or bypass ScreenCaptureKit
 permission.
+`native-visualizer-stop.json` verifies that navigating away from Visualizer stops that capture.
 `native-visualizer-capture-failure.json` verifies the visible recovery state after a deterministic
 debug-only capture failure. It does not open System Settings or alter ScreenCaptureKit permission.

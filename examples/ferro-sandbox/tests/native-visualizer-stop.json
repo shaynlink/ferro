@@ -1,0 +1,25 @@
+{
+  "name": "ferro-sandbox-native-visualizer-stop",
+  "steps": [
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.visualizer" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "id": "sandbox.visualizer" }
+    },
+    {
+      "action": "click",
+      "selector": { "id": "sandbox.route.notes" }
+    },
+    {
+      "action": "assert_visible",
+      "selector": { "text": "New Note" }
+    },
+    {
+      "action": "audit_accessibility",
+      "strict": false
+    }
+  ]
+}

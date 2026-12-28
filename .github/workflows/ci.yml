@@ -74,6 +74,8 @@ jobs:
           grep -F '"forecast_cached": true' "$snapshot_dir/ferro-sandbox-native-weather-forecast-retry.devtools.json"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" FERRO_UI_TEST_AUDIO_CAPTURE=1 cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-visualizer-capture.json --snapshot-dir "$snapshot_dir"
           grep -F '"capture_status": "Running"' "$snapshot_dir/ferro-sandbox-native-visualizer-capture.devtools.json"
+          FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" FERRO_UI_TEST_AUDIO_CAPTURE=1 cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-visualizer-stop.json --snapshot-dir "$snapshot_dir"
+          grep -F '"capture_status": "Idle"' "$snapshot_dir/ferro-sandbox-native-visualizer-stop.devtools.json"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" FERRO_UI_TEST_AUDIO_CAPTURE=failure cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-visualizer-capture-failure.json --snapshot-dir "$snapshot_dir"
           grep -F '"capture_status": "Failed(\"Test audio capture failure\")"' "$snapshot_dir/ferro-sandbox-native-visualizer-capture-failure.devtools.json"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-persist.json
