@@ -22,6 +22,11 @@ Ferro includes an integrated developer toolchain across `ferro-devtools`, `ferro
 - `ferro debug inspect [--bundle <path> | --project <path>]`: inspects `Info.plist`, Mach-O architectures (`lipo`), linked libraries (`otool -L`), bundle footprint, and `codesign` status.
 - `ferro debug logs [--app <name>] [--system-log] [--last 10m]`: inspects `.ips`/`.crash` reports and macOS unified logs.
 - `ferro debug state [--url <url> | --pid <pid>]`: reads live reducer state and event trace from `/trace`.
+- **Replay UI opt-in**: start *Replay Recording* in the loopback dashboard, exercise the UI through
+  DevTools actions, then stop recording. Export the resulting portable scenario with
+  `ferro debug replay --pid <pid> --output tests/replay.json` (or `--url`), and rerun it with
+  `ferro test ui --project <project> --launch --scenario tests/replay.json`. Recording is off by
+  default because replay actions can include text entered through UI automation.
 
 ## Profiling (`ferro profile` & `ferro_devtools::Profiler`)
 
