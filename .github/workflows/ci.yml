@@ -80,6 +80,8 @@ jobs:
           grep -F '"capture_status": "Failed(\"Test audio capture failure\")"' "$snapshot_dir/ferro-sandbox-native-visualizer-capture-failure.devtools.json"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" FERRO_UI_TEST_CONFIRM_ACCEPT=1 cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-delete-note.json --snapshot-dir "$snapshot_dir"
           grep -F '"notes": 0' "$snapshot_dir/ferro-sandbox-native-delete-note.devtools.json"
+          FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" FERRO_UI_TEST_CONFIRM_CANCEL=1 cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-delete-note-cancel.json --snapshot-dir "$snapshot_dir"
+          grep -F '"notes": 1' "$snapshot_dir/ferro-sandbox-native-delete-note-cancel.devtools.json"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-persist.json
           test -d "$sandbox_root/.ferro-notebook/data.lilia"
           FERRO_UI_TEST_PROJECT_ROOT="$sandbox_root" cargo run -p ferro -- test ui --project examples/ferro-sandbox --launch --scenario examples/ferro-sandbox/tests/native-reopen.json
