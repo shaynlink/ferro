@@ -91,6 +91,18 @@ pub(crate) enum DebugCommand {
         #[arg(long)]
         pid: Option<u32>,
     },
+    /// Read the combined profiler, network, and hardware performance snapshot.
+    Performance {
+        /// Explicit loopback `DevTools` URL (e.g. `http://127.0.0.1:51234`).
+        #[arg(long)]
+        url: Option<String>,
+        /// Process ID of a running Ferro app with `DevTools` enabled.
+        #[arg(long)]
+        pid: Option<u32>,
+        /// Emit raw JSON from `/performance`.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 pub(crate) fn run(command: DebugCommand) -> Result<(), String> {
@@ -115,6 +127,9 @@ pub(crate) fn run(command: DebugCommand) -> Result<(), String> {
         } => inspect_logs(app.as_deref(), limit, system_log, &last, json),
         DebugCommand::State { url, pid, json } => inspect_live_state(url.as_deref(), pid, json),
         DebugCommand::Replay { output, url, pid } => export_replay(&output, url.as_deref(), pid),
+        DebugCommand::Performance { url, pid, json } => {
+            inspect_performance(url.as_deref(), pid, json)
+        }
     }
 }
 
@@ -144,6 +159,33 @@ fn export_replay(
         "Exported {} replay action(s) to {}",
         replay.steps.len(),
         output.display()
+    );
+    Ok(())
+}
+
+fn inspect_performance(url: Option<&str>, pid: Option<u32>, json: bool) -> Result<(), String> {
+    let base = resolve_devtools_url(url, pid)?;
+    let body = http_get_text(&base, "/performance")?;
+    let snapshot: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|error| format!("invalid DevTools performance response: {error}"))?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&snapshot)
+                .map_err(|error| format!("could not format performance snapshot: {error}"))?
+        );
+        return Ok(());
+    }
+    let profile = snapshot.get("profile").unwrap_or(&serde_json::Value::Null);
+    let network = snapshot.get("network").unwrap_or(&serde_json::Value::Null);
+    let telemetry = snapshot
+        .get("telemetry")
+        .unwrap_or(&serde_json::Value::Null);
+    println!(
+        "Ferro Performance Lab\n\nProfiler:\n{}\n\nNetwork:\n{}\n\nTelemetry:\n{}",
+        serde_json::to_string_pretty(profile).unwrap_or_else(|_| "{}".to_owned()),
+        serde_json::to_string_pretty(network).unwrap_or_else(|_| "{}".to_owned()),
+        serde_json::to_string_pretty(telemetry).unwrap_or_else(|_| "{}".to_owned()),
     );
     Ok(())
 }
