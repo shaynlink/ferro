@@ -1,0 +1,11 @@
+{
+  "name": "ferro-sandbox-native-autosave",
+  "steps": [
+    { "action": "click", "selector": { "text": "New Note" } },
+    { "action": "set_text", "selector": { "id": "sandbox.editor.title" }, "text": "Autosaved native note" },
+    { "action": "set_text", "selector": { "id": "sandbox.editor.body" }, "text": "Saved when another note starts." },
+    { "action": "click", "selector": { "text": "New Note" } },
+    { "action": "assert_visible", "selector": { "text": "Autosaved native note" } },
+    { "action": "audit_accessibility", "strict": false }
+  ]
+}
